@@ -1,0 +1,15 @@
+firmware/
+build/
+*.payload
+phone.dts
+*.dtb
+*.dtbo
+dts-android/
+*.ipsw
+*.im4p
+*.apfs
+*.dmg
+DeviceTree*.bin
+identity.bin
+*.img
+*.tar

@@ -1,0 +1,55 @@
+/dts-v1/;
+
+// Samsung-Galaxy-S20-FE. Started by tools/boards.py new from phone.dts.
+// Every value here is to be checked against the device before it is relied on (Documentation/porting.md).
+/ {
+	name = "r8q";                           // what the loader puts in /chosen/darwin-board
+	description = "Samsung-Galaxy-S20-FE";
+	soc = "sm8250";
+
+	// Nothing yet: a feature is listed once its driver has been seen to work on this board
+	// (Documentation/porting.md goes through them in the order to try).
+	features = "touch-stm-fts", "buttons-pmic";
+
+	// The panel: ss_dsi_panel_S6E3FC3_AMS646YD01_FHD (1080x2400)
+	backlight {
+		type = "soft";
+	};
+
+	screen {
+		statusbar-leading-shift = <0>;  // centered punch-hole camera
+		flip-region = <0x02300000>;     // cont_splash_region@9c000000 size
+	};
+
+	loader {
+		fb-base = <0x9c000000>;         // cont_splash_region@9c000000
+	};
+
+	// STMicroelectronics FTS5CU56A (stm,fts_touch) on i2c@994000 (qupv3_se5_tsp_i2c_active)
+	touch-i2c {
+		sda = <12>;
+		scl = <13>;
+		interrupt = <15>;
+		address = <0x49>;
+		contacts = <10>;
+		coordinates = <4095 4095>;
+		analog-enable = <92>;           // tsp_ldo_en (3.0V fixed regulator)
+	};
+
+	// The keys on the PMICs, for the feature "buttons-pmic": SPMI slave << 8 | the high byte of the
+	// peripheral's registers.
+	buttons {
+		pon = <0x808>;
+		pon-name = "the PMXPRAIRIE's power-on block";
+		volume-up = <0x4c2>;
+		volume-up-name = "GPIO3 of the PM8150L";
+	};
+
+	// The audio DSP, for the feature "adsp": its reserved memory is from the tree; the directory with
+	// this phone's adsp.mdt and its parts is yours to name (arch/arm64/boot/dts/_template/board.dts).
+	// adsp {
+		// firmware = "fw-audio-r8q";
+		// memory = <0x8a700000>;
+		// memory-size = <0x02c00000>;
+	// };
+};
