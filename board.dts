@@ -23,6 +23,7 @@
 
 	loader {
 		fb-base = <0x9c000000>;         // cont_splash_region@9c000000
+		log-other-cpu;
 	};
 
 	// STMicroelectronics FTS5CU56A (stm,fts_touch) on i2c@994000 (qupv3_se5_tsp_i2c_active)
