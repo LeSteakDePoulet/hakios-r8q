@@ -12,7 +12,7 @@
 	clocks {
 		gcc = <0x00100000>;             // clock-controller@100000 (qcom,CODENAME-gcc); the only key of this section
 		                                // that the part drivers need
-		// gcc-disp-ahb-cbcr = <0x...>; // TO FILL IN: gcc_disp_ahb_clk: its .halt_reg
+		gcc-disp-ahb-cbcr = <0x0b00c>;  // gcc_disp_ahb_clk (gcc-sm8250.c)
 		dispcc = <0x0af00000>;          // clock-controller@af00000 (qcom,CODENAME-dispcc)
 		// dispcc-mdss-gdscr = <0x...>; // TO FILL IN: the display block's power switch (mdss_core_gdsc): its .gdscr
 		// dispcc-mdss-ahb-cbcr = <0x...>; // TO FILL IN: disp_cc_mdss_ahb_clk
@@ -67,6 +67,18 @@
 	};
 
 	// Temperature, for a board's thermal { }.
+	adreno {
+		gpu = <0x03d00000>;             // qcom,kgsl-3d0, reg "kgsl_3d0_reg_memory"
+		gmu = <0x03d6a000>;             // qcom,gmu, reg "kgsl_gmu_reg"
+		gpucc = <0x03d90000>;           // qcom,gpucc-kona
+		cx-misc = <0x03d9e000>;         // CX misc registers
+		rscc = <0x03de0000>;            // qcom,kgsl-3d0, reg "rscc"
+		smmu = <0x03da0000>;            // kgsl-smmu@3da0000
+		pdc = <0x0b290000>;             // qcom,gmu, reg "kgsl_gmu_pdc_cfg"
+		qfprom = <0x00780000>;          // fuses
+		tsens = <0x0c265000>;           // GPU TSENS
+	};
+
 	thermal {
 		tsens = <0x0c263000 0x0c265000>; // the TSENS controllers (at most eight), reg "tsens_tm_physical"
 	};

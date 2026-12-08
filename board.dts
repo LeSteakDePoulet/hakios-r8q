@@ -9,9 +9,13 @@
 
 	// Nothing yet: a feature is listed once its driver has been seen to work on this board
 	// (Documentation/porting.md goes through them in the order to try).
-	features = "touch-stm-fts", "buttons-pmic";
+	features = "cpufreq-epss", "ddr-rpmh", "touch-stm-fts", "buttons-pmic", "gpu-a660", "bluetooth-wcn-uart";
 
 	// The panel: ss_dsi_panel_S6E3FC3_AMS646YD01_FHD (1080x2400)
+	thermal {
+		floor-mhz = <1000 1100 1100>;
+	};
+
 	backlight {
 		type = "soft";
 	};
@@ -46,6 +50,23 @@
 		volume-up-name = "GPIO3 of the PM8150L";
 	};
 
+	// Adreno 650 (SM8250): values from phone.dts (qcom,kgsl-3d0@3d00000, gpu-opp-table_v2)
+	gpu {
+		model = "Adreno 650";
+		chip-id = <0x06050002>;
+		firmware = "fw";
+		gmem-kb = <1152>;
+		primitive-fifo = <0x00300000>;
+		hang-cycles = <0x1fffff>;
+		speed-fuse = <0x1e1>;
+		gaming-fuse = <0x1ed>;
+		highest-bank-bit = <16>;
+		gcc-debug-gpucc = <0x13c>;
+		speeds-khz = <305000 400000 441600 490000 587000>;
+		speed-levels = <64 128 144 192 256>;
+		default-speed = <5>;
+	};
+
 	// The audio DSP, for the feature "adsp": its reserved memory is from the tree; the directory with
 	// this phone's adsp.mdt and its parts is yours to name (arch/arm64/boot/dts/_template/board.dts).
 	// adsp {
@@ -53,4 +74,24 @@
 		// memory = <0x8a700000>;
 		// memory-size = <0x02c00000>;
 	// };
+
+	// QCA6390 Bluetooth on QUPv3 SE6 UART (0x998000), TLMM GPIO 76 BT_EN (SOUTH), GPIO 124 SW_CTRL (NORTH)
+	bluetooth {
+		serial-engine = <0x998000>;
+		wrapper = <0x9c0000>;
+		clocks = <0x17004 0x17008 0x1772c>;
+		clock-source = <0x17730>;
+		vote-register = <0x52008>;
+		votes = <9 8 6 7 16>;
+		uart-pins = <16 17 18 19>;
+		uart-function = <1>;
+		enable-ppid = <76>;
+		sw-ctrl = <124>;
+		supplies = "smpa4", "smpa6", "smpa5", "smpc8";
+		supply-mv = <1800 950 2040 1350>;
+		rf-clock = "rfclka1";
+		firmware = "fw";
+		rampatch = "htbtfw20.tlv";
+		nvm = "htnv20.bin";
+	};
 };
