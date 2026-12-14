@@ -202,11 +202,26 @@ static io_service_t wait_for_redwood_gpu(long patience, long *waited)
 		chmod("/var/local/m2v-cache", 0777);
 		snprintf(cache, sizeof(cache), "/var/local/m2v-cache/%s", getprogname());
 		mkdir(cache, 0777);
-		if (access(cache, W_OK) != 0) {
+		bool cache_ok = false;
+		{
+			char probe[300];
+			snprintf(probe, sizeof(probe), "%s/.probe.%d", cache, getpid());
+			int pfd = open(probe, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+			if (pfd >= 0) {
+				close(pfd);
+				unlink(probe);
+				cache_ok = true;
+			}
+		}
+		if (!cache_ok) {
 			/* a sandboxed process: its own caches directory */
 			char dir[256];
-			if (confstr(_CS_DARWIN_USER_CACHE_DIR, dir, sizeof(dir) - 8)) {
+			if (confstr(_CS_DARWIN_USER_CACHE_DIR, dir, sizeof(dir) - 8) > 0) {
 				snprintf(cache, sizeof(cache), "%sm2v", dir);
+				mkdir(cache, 0700);
+			} else {
+				NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:@"m2v"];
+				strlcpy(cache, tmp.UTF8String, sizeof(cache));
 				mkdir(cache, 0700);
 			}
 		}

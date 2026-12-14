@@ -1,12 +1,13 @@
 diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl_darwin.cc
 --- a/src/freedreno/vulkan/tu_knl_darwin.cc
 +++ b/src/freedreno/vulkan/tu_knl_darwin.cc
-@@ -343,10 +343,339 @@
+@@ -343,10 +343,342 @@
     uint64_t enqueued, reaped, pressure_waits;
  };
  
 +/* r8q (SM8250 / Adreno 650) HakiosGPU (msm_drm over IOKit) adapter for Turnip's Darwin KMD. */
 +#include <dlfcn.h>
++#include <mach/mach_time.h>
 +#include <pthread.h>
 +enum {
 +   HK_DRM_GEM_CLOSE      = 0x09,
@@ -300,12 +301,14 @@ diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl
 +      memset(&wf, 0, sizeof(wf));
 +      wf.fence = (uint32_t)req->fence;
 +      if (req->timeout_ns > 0) {
-+         struct timespec ts;
-+         clock_gettime(CLOCK_MONOTONIC, &ts);
-+         uint64_t add_s = req->timeout_ns / 1000000000ULL;
-+         uint64_t add_ns = req->timeout_ns % 1000000000ULL;
-+         wf.timeout.sec = ts.tv_sec + (int64_t)add_s + ((ts.tv_nsec + (int64_t)add_ns) / 1000000000LL);
-+         wf.timeout.nsec = (ts.tv_nsec + (int64_t)add_ns) % 1000000000LL;
++         static mach_timebase_info_data_t tb = { 0, 0 };
++         if (!tb.denom)
++            mach_timebase_info(&tb);
++         uint64_t now_ns = (uint64_t)(((__uint128_t)mach_continuous_time() * tb.numer) / tb.denom);
++         uint64_t add_ns = req->timeout_ns > 60000000000ULL ? 60000000000ULL : req->timeout_ns;
++         uint64_t end_ns = now_ns + add_ns;
++         wf.timeout.sec = (int64_t)(end_ns / 1000000000ULL);
++         wf.timeout.nsec = (int64_t)(end_ns % 1000000000ULL);
 +      }
 +      return hk_ioctl(HK_MSM_WAIT_FENCE, &wf, sizeof(wf));
 +   }
