@@ -13,19 +13,18 @@ This page tracks **what works**, **how it works** (drivers, hardware registers, 
 | **UFS Storage (`ufs_darwin` APFS)** | Working | `ufs=2 root_apfs=ufs_darwin` | Native UFS HCI at `0x01d84000`, mounts APFS root + Data |
 | **Display (Framebuffer)** | Working | UEFI GOP (`1080×2400`) | Linear BGRA8888 framebuffer handed off from UEFI |
 | **GPU — Adreno 650 (`0x06050002`)** | Working | `gpu=1` (`drivers/board/adreno.c`) | 21/21 init steps pass, GMU + SMMU + zap shader up, 0 GPU faults |
-| **Metal 3D Acceleration (Mesa 26.2.5)** | Working (minor glitch) | `metal=1 metal_profile=1` | Clean SpringBoard, Control Center, Liquid Glass, app launches; 6 RenderBox vector icons have minor horizontal streaks |
-| **SpringBoard & App Launches** | Working | `HakiosMetalTextureLayout` fix | Stable app launching (Settings, Notes, etc.) after fixing `SIGBUS` on `newTextureLayoutWithDescriptor:` |
+| **Metal 3D Acceleration (Turnip + `metal2vulkan` + `SweetMetal2`)** | Working | `metal=1`, `TU_DEBUG=noubwc` (`/var/local/mtl2-env`) | Full-speed Adreno 650 on-chip GMEM (1152 KiB), Liquid Glass UI, Control Center, SpringBoard; built via `.github/workflows/metal-ios27-r8q.yml` (`arm64e` + `LC_DYLD_CHAINED_FIXUPS`) |
+| **SpringBoard & App Launches** | Working | `HakiosMetal.bundle` | Stable boot, unlock, and app rendering with sandboxed `ShaderCache` fallback and duplicate IOSurface BO refcounting |
 | **Touchscreen (`stm_fts`)** | Working | `touchscreen=1` (`drivers/board/stm_fts.c`) | Multi-touch over QUPv3 SPI/I2C (`stm,fts_touch`) |
 | **Hardware Buttons (Power / Vol+ / Vol-)** | Working | `buttons=1` (`buttons-pmic`) | Power, Volume Up, Volume Down via SPMI PMIC |
 | **Battery Fuel Gauge & Charging Status** | Working | `battery=1` (`drivers/board/battery.c`) | MAX77705 over bit-bang I2C (`gpio28`/`gpio29`), shows real % & charging in iOS |
 | **CPU Frequency Scaling (`cpufreq-epss`)** | Working | `cpufreq=1` (`drivers/board/cpufreq.c`) | Scales up to 1.80 / 2.42 / 2.84 GHz (~3.4× speedup) |
-| **Thermal Throttling (`TSENS`)** | Working | `thermal=2 th_trip=600 th_clear=540` | Reads SM8250 TSENS (`0x0c263000`, `0x0c265000`), throttles >60 °C, keeps SoC ~52–60 °C |
+| **Thermal Throttling (`TSENS`)** | Working | `thermal=2 th_trip=680 th_clear=620` | Reads SM8250 TSENS (`0x0c263000`, `0x0c265000`), throttles >68 °C and recovers <62 °C |
+| **Wi-Fi (QCA6390 PCIe0 / `ath11k`)** | Working | `wifi=1 wifi_mac=02:11:22:33:44:55` | QCA6390 over SM8250 PCIe RC0 + MHI with `/fw/amss.bin`; joins WPA2 networks |
+| **Backlight Control (DCS)** | Working | `backlight=2` | Brightness adjustable from Control Center |
 | **Bluetooth (QCA6390 UART)** | In progress | `bt=2` (`drivers/board/bt_uart.c`) | RPMh rails (`smpa4`/`smpa6`/`smpa5`/`smpc8`/`rfclka1`), `BT_EN` (GPIO 76 SOUTH), and GCC HWCG fixed; UART HCI handoff still needs debugging |
-| **Wi-Fi (QCA6390 PCIe0)** | Not working yet | — | `r8q` uses QCA6390 over PCIe RC0 (MHI), whereas upstream `wifi.c` only supports WCN6750 (WPSS); needs SM8250 PCIe0 + MHI driver |
 | **Audio (Speakers / Mic / Earphone)** | Not working yet | — | LPASS / SoundWire / codec (`wcd938x` / speaker amp) not yet configured in `board.dts` |
-| **Backlight Control (DCS)** | Partial / Fixed | — | Screen stays on at UEFI brightness; DCS brightness dimming not wired yet |
 | **Camera / Sensors (IMU) / Cellular** | Not working yet | — | Not brought up yet |
-| **Native `HakiosMetalCA.m` (iOS 27 plugin)** | Broken on A650 | — | Produces triple-logo / 3-CCU tiling corruption on Adreno 650 (designed for 2-CCU A635); use Mesa 26.2.5 `metal_driver.m` instead |
 
 ---
 
@@ -41,10 +40,15 @@ This page tracks **what works**, **how it works** (drivers, hardware registers, 
   - Brings up SM8250 Adreno 650 (`chip_id = 0x06050002`, 3 SPs, 3 CCUs, `highest-bank-bit = 16`, real GMEM = **1152 KiB** = `SZ_1M + SZ_128K`).
   - Loads `a650_sqe.fw`, `a650_gmu.bin`, and TrustZone zap shader (`a650_zap.*`) from `/fw/` inside `root26-darwin.apfs`.
   - All 21 initialization steps pass with zero SMMU/GPU faults.
-- **Userspace Metal (`libhakios-air.dylib` + `metal_driver.m`)**:
-  - Cross-compiled on Linux from **Mesa 26.2.5** Gallium `freedreno` (`FD650`) + HakiOS's AIR-to-NIR frontend (`mk-mesa26-linux.sh` and `mk-metal-linux.sh`).
-  - Fixing `gmem-kb = <1152>` in `board.dts` (replacing the earlier erroneous `3072`) eliminated GMEM tile wraparound corruption in Control Center and Liquid Glass.
-  - Porting `HakiosMetalTextureLayout` into `metal_driver.m` fixed a fatal `SIGBUS` (`signal 10`) in `SpringBoard` whenever launching apps triggered `-newTextureLayoutWithDescriptor:isHeapOrBufferBacked:`.
+- **Userspace Metal (`HakiosMetal.bundle`: Turnip Vulkan + `metal2vulkan` + `SweetMetal2`)**:
+  - Adapted from `Jagaimozito/ios-vayu` (`ios27` branch) and built via `.github/workflows/metal-ios27-r8q.yml` on `macos-15`.
+  - Key Adreno 650 / `r8q` fixes in `userland/turnip/patches/0102-r8q-hakios-gpu-kmd.patch` and `userland/metal2/SweetMetal2.mm`:
+    - Mapped `HK_HAKIOS_IMPORT_HOST` to `0x7c` (`BoardGPU.cpp` `kHakiosHost`), with Adreno 650 defaults (`0x06050002`, 1152 KiB GMEM, `gmem_base = 0` matching `adreno.c`, `highest_bank_bit = 16`, `macrotile_mode = 1`).
+    - Linked `libvulkan_freedreno.dylib` with `-Wl,-fixup_chains` and stamped Mach-O `cpusubtype = 0x80000002` (`arm64e`) so iOS 27.2 `dyld` loads Turnip natively.
+    - Fixed `WaitFence` deadline clock to use `mach_continuous_time()` (matching `BoardGPU.cpp`'s `millisecondsUntil()`).
+    - Added per-handle BO refcounting for duplicate `HK_HAKIOS_SURFACE` imports to prevent premature `HK_DRM_GEM_CLOSE` / `VK_ERROR_DEVICE_LOST`.
+    - Fixed `ShaderCache` sandbox fallback in `SweetMetal2.mm` by probing actual file creation instead of `access(W_OK)`.
+    - Sets `TU_DEBUG=noubwc` via `/var/local/mtl2-env` (avoiding UBWC 4.0 crashes while keeping full on-chip GMEM speed and no disk logging overhead).
 
 ### 3. Battery Status (`battery=1`)
 - **Driver (`drivers/board/battery.c` — `max77705_battery_thread`)**:
