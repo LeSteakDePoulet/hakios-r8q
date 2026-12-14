@@ -131,7 +131,7 @@ diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl
 +      uint64_t v = 0;
 +      di->chip_id = hk_param(0x03, &v) ? (uint32_t)v : 0x06050002u;
 +      di->gmem_bytes = hk_param(0x02, &v) ? (uint32_t)v : 0x120000u;
-+      di->gmem_base = (hk_param(0x06, &v) && v != 0) ? v : 0x100000ull;
++      di->gmem_base = hk_param(0x06, &v) ? v : 0x100000ull;
 +      di->uche_trap_base = hk_param(0x14, &v) ? v : 0x1fffffffff000ull;
 +      di->va_start = hk_param(0x0e, &v) ? v : 0x10000000ull;
 +      di->va_size = hk_param(0x0f, &v) ? v : 0xe0000000ull;
