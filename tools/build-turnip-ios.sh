@@ -44,6 +44,7 @@ if [ "$target" = ios ]; then
 	sdk=$(xcrun --sdk iphoneos --show-sdk-path)
 	cross=$T/ios16.cross
 	flags="'-target', 'arm64-apple-ios16.0', '-isysroot', '$sdk', '-fstack-protector-strong'"
+	lflags="'-target', 'arm64-apple-ios16.0', '-isysroot', '$sdk', '-fstack-protector-strong', '-Wl,-fixup_chains'"
 	cat > "$cross" <<EOF
 [binaries]
 c = '$(xcrun --sdk iphoneos --find clang)'
@@ -63,9 +64,9 @@ needs_exe_wrapper = true
 c_args = [$flags]
 cpp_args = [$flags]
 objc_args = [$flags]
-c_link_args = [$flags]
-cpp_link_args = [$flags]
-objc_link_args = [$flags]
+c_link_args = [$lflags]
+cpp_link_args = [$lflags]
+objc_link_args = [$lflags]
 EOF
 	cross_arg="--cross-file $cross"
 	export CC=$(xcrun --sdk iphoneos --find clang) CXX=$(xcrun --sdk iphoneos --find clang++)
