@@ -507,6 +507,23 @@ s = s.replace(
 )
 open(p, "w").write(s)
 
+# Pass f.alias (MTLFunctionDescriptor.specializedName, e.g. Core Image "custom_blend" in iconservicesagent)
+# to metal2vulkan's LinkedFunction::with_specialized_name so linked icons render instead of turning black.
+p = os.path.join(ROOT, "metal/src/nmb.rs")
+s = open(p).read()
+old_linked = "        Ok(LinkedFunction::new(f.desc.function.clone()).with_constants(f.desc.constants.clone()))"
+assert old_linked in s
+s = s.replace(
+    old_linked,
+    "        let mut lf = LinkedFunction::new(f.desc.function.clone()).with_constants(f.desc.constants.clone());\n"
+    "        if let Some(ref alias) = f.alias {\n"
+    "            lf = lf.with_specialized_name(alias.clone());\n"
+    "        }\n"
+    "        Ok(lf)",
+    1,
+)
+open(p, "w").write(s)
+
 # 7. src/gallium/relish_gallium.c: iPhoneOS SDK stubs <mach/mach_vm.h> with #error + safe rg_mirror_copy_out
 p = os.path.join(ROOT, "src/gallium/relish_gallium.c")
 s = open(p).read()
