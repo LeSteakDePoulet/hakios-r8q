@@ -472,7 +472,8 @@ assert "vk::Format::R16_SFLOAT," in s
 s = s.replace(
     "        vk::Format::R16_SFLOAT,\n",
     "        vk::Format::R16_SFLOAT,\n"
-    "        vk::Format::R16G16_SFLOAT,\n",
+    "        vk::Format::R16G16_SFLOAT,\n"
+    "        vk::Format::R8G8_UNORM,\n",
     1,
 )
 assert "d.features.insert(metal2vulkan::device::VkFeature::RasterizationOrderColorAttachmentAccess);" in s
@@ -482,12 +483,31 @@ s = s.replace(
     "    d.features.insert(metal2vulkan::device::VkFeature::SampleRateShading);\n"
     "    d.features.insert(metal2vulkan::device::VkFeature::ShaderImageGatherExtended);\n"
     "    d.limits.max_per_stage_descriptor_sampled_images = d.limits.max_per_stage_descriptor_sampled_images.max(128);\n"
-    "    d.limits.max_per_stage_descriptor_storage_images = d.limits.max_per_stage_descriptor_storage_images.max(8);\n",
+    "    d.limits.max_per_stage_descriptor_storage_images = d.limits.max_per_stage_descriptor_storage_images.max(8);\n"
+    "    d.limits.max_per_stage_descriptor_uniform_buffers = d.limits.max_per_stage_descriptor_uniform_buffers.max(16);\n",
+    1,
+)
+# Safe mirror_out: never memcpy back into read-only (VM_PROT_READ-only) host mappings (avoids SIGBUS in backboardd on unlock)
+assert "unsafe { std::ptr::copy_nonoverlapping(self.0.mirror, self.0.contents, self.0.length as usize) };" in s
+s = s.replace(
+    "            unsafe { std::ptr::copy_nonoverlapping(self.0.mirror, self.0.contents, self.0.length as usize) };",
+    "            unsafe { rg_mirror_copy_out(self.0.contents.cast(), self.0.mirror.cast(), self.0.length) };",
     1,
 )
 open(p, "w").write(s)
 
-# 7. src/gallium/relish_gallium.c: iPhoneOS SDK stubs <mach/mach_vm.h> with #error
+p = os.path.join(ROOT, "metal/src/ffi.rs")
+s = open(p).read()
+assert "pub fn rg_cpu_cache_flush(" in s
+s = s.replace(
+    "    pub fn rg_cpu_cache_flush(",
+    "    pub fn rg_mirror_copy_out(dst: *mut c_void, src: *const c_void, size: u64);\n"
+    "    pub fn rg_cpu_cache_flush(",
+    1,
+)
+open(p, "w").write(s)
+
+# 7. src/gallium/relish_gallium.c: iPhoneOS SDK stubs <mach/mach_vm.h> with #error + safe rg_mirror_copy_out
 p = os.path.join(ROOT, "src/gallium/relish_gallium.c")
 s = open(p).read()
 assert "#include <mach/mach_vm.h>" in s
@@ -498,6 +518,42 @@ s = s.replace(
     "vm_region_flavor_t, vm_region_info_t, mach_msg_type_number_t *, mach_port_t *);",
     1,
 )
+assert "rg_cpu_cache_flush_mapped(const void *ptr, uint64_t size)" in s
+mirror_helper = """void
+rg_mirror_copy_out(void *dst, const void *src, uint64_t size)
+{
+#ifdef __APPLE__
+   mach_vm_address_t at = (mach_vm_address_t)(uintptr_t)dst;
+   const mach_vm_address_t end = at + size;
+   while (at < end) {
+      mach_vm_address_t addr = at;
+      mach_vm_size_t len = 0;
+      vm_region_basic_info_data_64_t info;
+      mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
+      mach_port_t object = MACH_PORT_NULL;
+      kern_return_t kr = mach_vm_region(mach_task_self(), &addr, &len, VM_REGION_BASIC_INFO_64,
+                                        (vm_region_info_t)&info, &count, &object);
+      if (kr != KERN_SUCCESS || addr >= end)
+         break;
+      if (addr > at)
+         at = addr;
+      mach_vm_address_t stop = MIN2(addr + len, end);
+      if ((info.protection & (VM_PROT_READ | VM_PROT_WRITE)) == (VM_PROT_READ | VM_PROT_WRITE)) {
+         uint64_t off = (uint64_t)(at - (mach_vm_address_t)(uintptr_t)dst);
+         memcpy((uint8_t *)dst + off, (const uint8_t *)src + off, (size_t)(stop - at));
+      }
+      if (object != MACH_PORT_NULL)
+         mach_port_deallocate(mach_task_self(), object);
+      at = stop;
+   }
+#else
+   memcpy(dst, src, (size_t)size);
+#endif
+}
+
+uint64_t
+rg_cpu_cache_flush_mapped(const void *ptr, uint64_t size)"""
+s = s.replace("uint64_t\nrg_cpu_cache_flush_mapped(const void *ptr, uint64_t size)", mirror_helper, 1)
 open(p, "w").write(s)
 
 print("apply_r8q_hakios.py: patched relish-gpu cleanly for r8q (Adreno 650 + HakiosGPU + iOS 27.2)")
