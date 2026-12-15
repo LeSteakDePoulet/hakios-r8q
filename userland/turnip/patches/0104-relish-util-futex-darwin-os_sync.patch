@@ -1,7 +1,7 @@
 diff -ruN a/src/util/futex.c b/src/util/futex.c
 --- a/src/util/futex.c
 +++ b/src/util/futex.c
-@@ -89,6 +89,46 @@
+@@ -89,6 +89,45 @@
     return _umtx_op(addr, UMTX_OP_WAIT_UINT, (uint32_t)value, uaddr, uaddr2) == -1 ? errno : 0;
  }
  
