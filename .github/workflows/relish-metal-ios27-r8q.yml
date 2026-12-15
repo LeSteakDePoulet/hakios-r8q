@@ -137,20 +137,47 @@ jobs:
           set -euo pipefail
           W="$RUNNER_TEMP/relish-work"
           OUT="$RUNNER_TEMP/out/HakiosMetal.bundle"
-          mkdir -p "$OUT"
+          INC="$W/metal2-inc"
+          mkdir -p "$OUT" "$INC"
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+
+          xcrun -sdk iphoneos metal -mios-version-min=16.0 -c userland/metal2/TurnShaders.metal -o "$INC/turn.air"
+          xcrun -sdk iphoneos metallib "$INC/turn.air" -o "$INC/turn.metallib"
+          { echo "static const unsigned char sweet_turn_metallib[] = {"; xxd -i < "$INC/turn.metallib"; echo "};"; } > "$INC/TurnShaders.inc"
+          xcrun -sdk iphoneos metal -mios-version-min=16.0 -c userland/metal2/YCbCrProbe.metal -o "$INC/ycc-probe.air"
+          xcrun -sdk iphoneos metallib "$INC/ycc-probe.air" -o "$INC/ycc-probe.metallib"
+          { echo "static const unsigned char sweet_ycc_probe_metallib[] = {"; xxd -i < "$INC/ycc-probe.metallib"; echo "};"; } > "$INC/YCbCrProbe.inc"
+          xcrun -sdk iphoneos metal -mios-version-min=16.0 -c userland/metal2/FetchProbe.metal -o "$INC/fetch-probe.air"
+          xcrun -sdk iphoneos metallib "$INC/fetch-probe.air" -o "$INC/fetch-probe.metallib"
+          { echo "static const unsigned char sweet_fetch_probe_metallib[] = {"; xxd -i < "$INC/fetch-probe.metallib"; echo "};"; } > "$INC/FetchProbe.inc"
+
           xcrun clang -target arm64-apple-ios17.4 -isysroot "$SDK" -O2 -c \
             userland/relish/relish_ios_compat.c -o "$W/relish_ios_compat.o"
           xcrun clang++ -target arm64-apple-ios17.4 -isysroot "$SDK" -O2 -std=c++17 \
-            -fobjc-arc -Wno-deprecated-declarations -bundle \
-            -I userland/metal2 \
+            -fobjc-arc -Wno-deprecated-declarations -Wno-unused-function -bundle \
+            -I userland/metal2 -I "$INC" \
             -x objective-c++ userland/metal2/SweetMetal2.mm userland/metal2/NativeBridgeMetalFrontend.mm \
             -x none "$W/relish_ios_compat.o" "$W/relish-gpu/out/librelish_nmb.dylib" \
-            -Wl,-fixup_chains -Wl,-dead_strip \
-            -lobjc -framework Foundation -framework Metal -framework IOSurface -framework IOKit \
+            -Wl,-fixup_chains -Wl,-dead_strip -lc++ \
+            -lobjc -framework Foundation -framework Metal -framework QuartzCore -framework IOSurface -framework IOKit -framework CoreFoundation \
             -o "$OUT/HakiosMetal"
           cp "$W/relish-gpu/out/librelish_nmb.dylib" "$OUT/librelish_nmb.dylib"
-          cp userland/metal2/Info.plist "$OUT/Info.plist"
+          cat > "$OUT/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+          	<key>CFBundleExecutable</key><string>HakiosMetal</string>
+          	<key>CFBundleIdentifier</key><string>org.iosonpixel.HakiosMetal</string>
+          	<key>CFBundleName</key><string>HakiosMetal</string>
+          	<key>CFBundlePackageType</key><string>BNDL</string>
+          	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+          	<key>CFBundleShortVersionString</key><string>0.1</string>
+          	<key>CFBundleVersion</key><string>1</string>
+          	<key>NSPrincipalClass</key><string>HakiosMetalDevice</string>
+          </dict>
+          </plist>
+          PLIST
           strip -x "$OUT/HakiosMetal" "$OUT/librelish_nmb.dylib"
 
           # Stamp arm64e cpusubtype (0x80000002) for iOS 27.2 dyld
