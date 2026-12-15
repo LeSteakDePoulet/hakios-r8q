@@ -43,12 +43,18 @@ jobs:
         with:
           path: ${{ runner.temp }}/relish-work/relish-gpu/out/librelish_metal.a
           key: relish-metal-ios17-v2-${{ hashFiles('userland/relish/apply_r8q_hakios.py') }}
+          restore-keys: |
+            relish-metal-ios17-v2-
 
       - name: Build librelish_metal.a (Rust, aarch64-apple-ios)
-        if: steps.cache-relish-rust.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           W="$RUNNER_TEMP/relish-work"
+          if [ -f "$W/relish-gpu/out/librelish_metal.a" ]; then
+            echo "Using restored librelish_metal.a from cache"
+            ls -lh "$W/relish-gpu/out/librelish_metal.a"
+            exit 0
+          fi
           export PATH="$HOME/.cargo/bin:$PATH"
           IPHONEOS_DEPLOYMENT_TARGET=17.4 cargo +1.98.0 build --release \
             --manifest-path "$W/relish-gpu/metal/Cargo.toml" \

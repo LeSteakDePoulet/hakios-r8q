@@ -555,10 +555,11 @@ rg_mirror_copy_out(void *dst, const void *src, uint64_t size)
 uint64_t
 rg_cpu_cache_flush_mapped(const void *ptr, uint64_t size)"""
 s = s.replace("uint64_t\nrg_cpu_cache_flush_mapped(const void *ptr, uint64_t size)", mirror_helper, 1)
-# Lower load_local_invocation_index for ir3 (backboardd Liquid Glass / cameracaptured compute shaders)
-assert "   if (stage == MESA_SHADER_COMPUTE)\n      NIR_PASS(_, nir, nir_lower_compute_system_values, NULL);" in s
+# Lower load_local_invocation_index for ir3 AFTER nir_lower_system_values (which creates load_local_invocation_index from derefs)
+assert "   NIR_PASS(_, nir, nir_lower_system_values);" in s
 s = s.replace(
-    "   if (stage == MESA_SHADER_COMPUTE)\n      NIR_PASS(_, nir, nir_lower_compute_system_values, NULL);",
+    "   NIR_PASS(_, nir, nir_lower_system_values);",
+    "   NIR_PASS(_, nir, nir_lower_system_values);\n"
     "   if (stage == MESA_SHADER_COMPUTE) {\n"
     "      const nir_lower_compute_system_values_options csv = {.lower_local_invocation_index = true};\n"
     "      NIR_PASS(_, nir, nir_lower_compute_system_values, &csv);\n"
