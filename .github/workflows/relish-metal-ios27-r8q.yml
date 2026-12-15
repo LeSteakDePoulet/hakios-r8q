@@ -1,0 +1,163 @@
+name: Build relish-gpu Metal Bundle (iOS 27.2 r8q / Adreno 650)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host deps, Rust 1.98.0 (aarch64-apple-ios), and select Xcode
+        run: |
+          set -euo pipefail
+          brew install bison flex glslang ninja
+          XCODE_APP=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1 || echo /Applications/Xcode.app)
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup toolchain install 1.98.0 --profile minimal --component rust-src
+          rustup target add aarch64-apple-ios --toolchain 1.98.0
+
+      - name: Fetch metal2vulkan and relish-gpu, apply r8q HakiosGPU adapter
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/relish-work"
+          mkdir -p "$W/metal-work"
+          git clone --depth 1 https://github.com/project-relish/relish-gpu.git "$W/relish-gpu"
+          git clone https://github.com/blu-sharky/metal2vulkan.git "$W/metal-work/metal2vulkan"
+          git -C "$W/metal-work/metal2vulkan" checkout -q 8a9d2215c260a955f7db75aa27f442da6e5d5607 || true
+          python3 userland/relish/apply_r8q_hakios.py "$W/relish-gpu"
+
+      - name: Build librelish_metal.a (Rust, aarch64-apple-ios)
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/relish-work"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          IPHONEOS_DEPLOYMENT_TARGET=17.4 cargo +1.98.0 build --release \
+            --manifest-path "$W/relish-gpu/metal/Cargo.toml" \
+            --target aarch64-apple-ios \
+            --target-dir "$W/metal-target"
+          mkdir -p "$W/relish-gpu/out"
+          cp "$W/metal-target/aarch64-apple-ios/release/librelish_metal.a" "$W/relish-gpu/out/librelish_metal.a"
+          ls -lh "$W/relish-gpu/out/librelish_metal.a"
+
+      - name: Build librelish_nmb.dylib (Gallium freedreno a6xx + Darwin DRM + HakiosGPU)
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/relish-work"
+          MESA_SHA=85fda3b311e270f9c23f68e50455a8ba1e2860c9
+          UNIXNU_SHA=453f1a892a9b1675021303f8a6e2d7bb0e3d9702
+          python3 -m venv "$W/venv"
+          "$W/venv/bin/pip" -q install meson mako pyyaml packaging
+          export PATH="$W/venv/bin:/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:$PATH"
+
+          git init -q "$W/mesa"
+          git -C "$W/mesa" fetch -q --depth 1 https://chromium.googlesource.com/external/gitlab.freedesktop.org/mesa/mesa "$MESA_SHA"
+          git -C "$W/mesa" checkout -q FETCH_HEAD
+          mkdir -p "$W/patches"
+          for p in freedreno-tools-nir ir3-darwin-build-id ir3-portable-asm-roundtrip offline-adreno-compiler-probe \
+                   turnip-darwin-kmd turnip-graphics-cache-feedback turnip-empty-scissor turnip-builtin-shader-pack; do
+            curl -sfL -o "$W/patches/$p.patch" "https://raw.githubusercontent.com/UniXNU/UniXNU/$UNIXNU_SHA/patches/mesa/$p.patch"
+            git -C "$W/mesa" apply "$W/patches/$p.patch"
+          done
+          for p in "$W/relish-gpu"/patches/mesa/*.patch; do
+            echo "Applying $(basename "$p")"
+            patch -s -p1 -d "$W/mesa" < "$p"
+          done
+
+          mkdir -p "$W/mesa/src/freedreno/drm/darwin/compat" "$W/mesa/src/gallium/targets/relish"
+          cp "$W/relish-gpu"/src/freedreno/drm/darwin/*.c "$W/relish-gpu"/src/freedreno/drm/darwin/*.h "$W/mesa/src/freedreno/drm/darwin/"
+          cp "$W/relish-gpu"/src/freedreno/drm/darwin/compat/*.h "$W/mesa/src/freedreno/drm/darwin/compat/"
+          cp "$W/relish-gpu"/tools/m2test.c "$W/relish-gpu"/tools/m3run.c "$W/relish-gpu"/tools/m4/galliumbench.c \
+             "$W/relish-gpu"/tools/relish_renderonly.c "$W/relish-gpu"/src/gallium/relish_gallium.c \
+             "$W/relish-gpu"/src/gallium/relish_gallium.h "$W/relish-gpu"/tools/m4/relish_metalbench.c \
+             "$W/relish-gpu"/tools/m4/relish_surface.c "$W/mesa/src/gallium/targets/relish/"
+          cp "$W/relish-gpu/out/librelish_metal.a" "$W/mesa/src/gallium/targets/relish/librelish_metal.a"
+
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          FLAGS="'-target', 'arm64-apple-ios17.4', '-isysroot', '$SDK', '-fstack-protector-strong'"
+          LFLAGS="'-target', 'arm64-apple-ios17.4', '-isysroot', '$SDK', '-fstack-protector-strong', '-Wl,-fixup_chains'"
+          cat > "$W/ios17.cross" <<EOF
+          [binaries]
+          c = '$(xcrun --sdk iphoneos --find clang)'
+          cpp = '$(xcrun --sdk iphoneos --find clang++)'
+          objc = '$(xcrun --sdk iphoneos --find clang)'
+          ar = '$(xcrun --sdk iphoneos --find ar)'
+          strip = '$(xcrun --sdk iphoneos --find strip)'
+          pkg-config = '/usr/bin/false'
+          [host_machine]
+          system = 'darwin'
+          cpu_family = 'aarch64'
+          cpu = 'arm64'
+          [properties]
+          needs_exe_wrapper = true
+          [built-in options]
+          c_args = [$FLAGS]
+          cpp_args = [$FLAGS]
+          objc_args = [$FLAGS]
+          c_link_args = [$LFLAGS]
+          cpp_link_args = [$LFLAGS]
+          objc_link_args = [$LFLAGS]
+          EOF
+
+          meson setup "$W/build-ios" "$W/mesa" --cross-file "$W/ios17.cross" \
+            -Dgallium-drivers=freedreno -Dvulkan-drivers= -Dfreedreno-kmds=darwin \
+            -Dtu-darwin-abi-dir="$PWD/userland/turnip" \
+            -Dplatforms=macos -Dglx=disabled -Degl=disabled -Dgbm=disabled \
+            -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dllvm=disabled \
+            -Dxmlconfig=disabled -Dtools= -Dbuild-tests=false -Dvideo-codecs= \
+            -Dvulkan-layers= -Dlibunwind=disabled -Dlmsensors=disabled -Dvalgrind=disabled \
+            -Dexpat=disabled -Dzstd=disabled -Dshader-cache=enabled -Dperfetto=false \
+            -Dbuildtype=release -Db_ndebug=true -Dwrap_mode=nodownload
+          ninja -C "$W/build-ios" src/gallium/targets/relish/librelish_nmb.dylib
+          cp "$W/build-ios/src/gallium/targets/relish/librelish_nmb.dylib" "$W/relish-gpu/out/librelish_nmb.dylib"
+          install_name_tool -id "@loader_path/librelish_nmb.dylib" "$W/relish-gpu/out/librelish_nmb.dylib"
+          ls -lh "$W/relish-gpu/out/librelish_nmb.dylib"
+
+      - name: Build HakiosMetal.bundle linked to librelish_nmb.dylib (arm64e-stamped)
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/relish-work"
+          OUT="$RUNNER_TEMP/out/HakiosMetal.bundle"
+          mkdir -p "$OUT"
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun clang -target arm64-apple-ios17.4 -isysroot "$SDK" -O2 -c \
+            userland/relish/relish_ios_compat.c -o "$W/relish_ios_compat.o"
+          xcrun clang++ -target arm64-apple-ios17.4 -isysroot "$SDK" -O2 -std=c++17 \
+            -fobjc-arc -Wno-deprecated-declarations -bundle \
+            -I userland/metal2 \
+            -x objective-c++ userland/metal2/SweetMetal2.mm userland/metal2/NativeBridgeMetalFrontend.mm \
+            -x none "$W/relish_ios_compat.o" "$W/relish-gpu/out/librelish_nmb.dylib" \
+            -Wl,-fixup_chains -Wl,-dead_strip \
+            -lobjc -framework Foundation -framework Metal -framework IOSurface -framework IOKit \
+            -o "$OUT/HakiosMetal"
+          cp "$W/relish-gpu/out/librelish_nmb.dylib" "$OUT/librelish_nmb.dylib"
+          cp userland/metal2/Info.plist "$OUT/Info.plist"
+          strip -x "$OUT/HakiosMetal" "$OUT/librelish_nmb.dylib"
+
+          # Stamp arm64e cpusubtype (0x80000002) for iOS 27.2 dyld
+          python3 - "$OUT/HakiosMetal" "$OUT/librelish_nmb.dylib" <<'PY'
+          import struct, sys
+          for path in sys.argv[1:]:
+              data = bytearray(open(path, "rb").read())
+              magic, cputype, cpusubtype = struct.unpack_from("<III", data, 0)
+              assert magic == 0xfeedfacf and cputype == 0x0100000c
+              struct.pack_into("<I", data, 8, 0x80000002)
+              open(path, "wb").write(data)
+              print(f"Stamped arm64e: {path} ({len(data)} bytes)")
+          PY
+          codesign -f -s - "$OUT/librelish_nmb.dylib"
+          codesign -f -s - "$OUT/HakiosMetal"
+          ls -lh "$OUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relish-metal-ios27-r8q
+          path: ${{ runner.temp }}/out/HakiosMetal.bundle
