@@ -446,11 +446,17 @@ s = s.replace("['relish_surface.c', 'relish_pac.c', 'relish_gallium.c', 'relish_
 s = s.replace("librelish_metal_pac.a", "librelish_metal.a")
 open(p, "w").write(s)
 
-# 6. metal/Cargo.toml: point metal2vulkan to ../../metal-work/metal2vulkan/crates/metal2vulkan
+# 6. metal/Cargo.toml & metal/src/lib.rs: point metal2vulkan to our layout
 p = os.path.join(ROOT, "metal/Cargo.toml")
 s = open(p).read()
 s = s.replace("../../../metal-work/metal2vulkan/crates/metal2vulkan",
               "../../metal-work/metal2vulkan/crates/metal2vulkan")
+open(p, "w").write(s)
+
+p = os.path.join(ROOT, "metal/src/lib.rs")
+s = open(p).read()
+s = s.replace("../../../../metal-work/metal2vulkan/",
+              "../../../metal-work/metal2vulkan/")
 open(p, "w").write(s)
 
 print("apply_r8q_hakios.py: patched relish-gpu cleanly for r8q (Adreno 650 + HakiosGPU + iOS 27.2)")
