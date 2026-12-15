@@ -60,7 +60,15 @@ jobs:
           cp "$W/metal-target/aarch64-apple-ios/release/librelish_metal.a" "$W/relish-gpu/out/librelish_metal.a"
           ls -lh "$W/relish-gpu/out/librelish_metal.a"
 
+      - name: Cache librelish_nmb.dylib (Gallium freedreno a6xx)
+        id: cache-relish-nmb
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/relish-work/relish-gpu/out/librelish_nmb.dylib
+          key: relish-nmb-ios17-v1-${{ hashFiles('userland/relish/apply_r8q_hakios.py') }}
+
       - name: Build librelish_nmb.dylib (Gallium freedreno a6xx + Darwin DRM + HakiosGPU)
+        if: steps.cache-relish-nmb.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           W="$RUNNER_TEMP/relish-work"
@@ -153,11 +161,12 @@ jobs:
           xcrun -sdk iphoneos metallib "$INC/fetch-probe.air" -o "$INC/fetch-probe.metallib"
           { echo "static const unsigned char sweet_fetch_probe_metallib[] = {"; xxd -i < "$INC/fetch-probe.metallib"; echo "};"; } > "$INC/FetchProbe.inc"
 
-          xcrun clang -target arm64-apple-ios17.4 -isysroot "$SDK" -O2 -c \
+          xcrun clang -target arm64-apple-ios17.4 -isysroot "$SDK" -O2 -I userland/metal2 -c \
             userland/relish/relish_ios_compat.c -o "$W/relish_ios_compat.o"
           xcrun clang++ -target arm64-apple-ios17.4 -isysroot "$SDK" -O2 -std=c++17 \
             -fobjc-arc -Wno-deprecated-declarations -Wno-unused-function -bundle \
             -I userland/metal2 -I "$INC" \
+            -include userland/relish/relish_nmb_shim.h \
             -x objective-c++ userland/metal2/SweetMetal2.mm userland/metal2/NativeBridgeMetalFrontend.mm \
             -x none "$W/relish_ios_compat.o" "$W/relish-gpu/out/librelish_nmb.dylib" \
             -Wl,-fixup_chains -Wl,-dead_strip -lc++ \
