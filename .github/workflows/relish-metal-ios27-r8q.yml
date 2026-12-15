@@ -5,7 +5,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -74,7 +74,7 @@ jobs:
           UNIXNU_SHA=453f1a893a923c81c99efc2ca08a4f4bd69312d3
           python3 -m venv "$W/venv"
           "$W/venv/bin/pip" -q install meson mako pyyaml packaging
-          export PATH="$W/venv/bin:/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:$PATH"
+          export PATH="$W/venv/bin:/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:/usr/local/opt/bison/bin:/usr/local/opt/flex/bin:$PATH"
 
           git init -q "$W/mesa"
           git -C "$W/mesa" fetch -q --depth 1 https://chromium.googlesource.com/external/gitlab.freedesktop.org/mesa/mesa "$MESA_SHA"
