@@ -392,6 +392,7 @@ hakios_open = '''   io_service_t hk_svc = IOServiceGetMatchingService(kIOMainPor
          struct fd_device *dev = &d->base;
          dev->fd = -1;
          dev->funcs = &funcs;
+         dev->version = FD_VERSION_ROBUSTNESS;
          dev->bo_size = sizeof(struct darwin_bo);
          dev->has_cached_coherent = false;
          dev->closefd = false;
