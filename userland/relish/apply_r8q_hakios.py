@@ -458,6 +458,33 @@ p = os.path.join(ROOT, "metal/src/lib.rs")
 s = open(p).read()
 s = s.replace("../../../../metal-work/metal2vulkan/",
               "../../../metal-work/metal2vulkan/")
+# iOS 27.2 backboardd (Liquid Glass) blends R32Float (color attachment 2) and SpringBoard uses
+# framebuffer fetch with sample-rate shading (compositeSphere); a6xx / freedreno supports all of these.
+assert "vk::Format::R32G32_SFLOAT," in s
+s = s.replace(
+    "        vk::Format::R32G32_SFLOAT,\n",
+    "        vk::Format::R32_SFLOAT,\n"
+    "        vk::Format::R32G32_SFLOAT,\n"
+    "        vk::Format::R32G32B32A32_SFLOAT,\n",
+    1,
+)
+assert "vk::Format::R16_SFLOAT," in s
+s = s.replace(
+    "        vk::Format::R16_SFLOAT,\n",
+    "        vk::Format::R16_SFLOAT,\n"
+    "        vk::Format::R16G16_SFLOAT,\n",
+    1,
+)
+assert "d.features.insert(metal2vulkan::device::VkFeature::RasterizationOrderColorAttachmentAccess);" in s
+s = s.replace(
+    "    d.features.insert(metal2vulkan::device::VkFeature::RasterizationOrderColorAttachmentAccess);\n",
+    "    d.features.insert(metal2vulkan::device::VkFeature::RasterizationOrderColorAttachmentAccess);\n"
+    "    d.features.insert(metal2vulkan::device::VkFeature::SampleRateShading);\n"
+    "    d.features.insert(metal2vulkan::device::VkFeature::ShaderImageGatherExtended);\n"
+    "    d.limits.max_per_stage_descriptor_sampled_images = d.limits.max_per_stage_descriptor_sampled_images.max(128);\n"
+    "    d.limits.max_per_stage_descriptor_storage_images = d.limits.max_per_stage_descriptor_storage_images.max(8);\n",
+    1,
+)
 open(p, "w").write(s)
 
 # 7. src/gallium/relish_gallium.c: iPhoneOS SDK stubs <mach/mach_vm.h> with #error

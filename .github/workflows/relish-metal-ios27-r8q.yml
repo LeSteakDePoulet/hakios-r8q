@@ -42,9 +42,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/relish-work/relish-gpu/out/librelish_metal.a
-          key: relish-metal-ios17-v1-static
-          restore-keys: |
-            relish-metal-ios17-v1-
+          key: relish-metal-ios17-v2-${{ hashFiles('userland/relish/apply_r8q_hakios.py') }}
 
       - name: Build librelish_metal.a (Rust, aarch64-apple-ios)
         if: steps.cache-relish-rust.outputs.cache-hit != 'true'
