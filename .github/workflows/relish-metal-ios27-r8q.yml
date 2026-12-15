@@ -37,7 +37,15 @@ jobs:
           for p in userland/metal2/bridge/patches/*.patch; do git -C "$W/metal-work/metal2vulkan" apply "$PWD/$p"; done
           python3 userland/relish/apply_r8q_hakios.py "$W/relish-gpu"
 
+      - name: Cache librelish_metal.a (Rust)
+        id: cache-relish-rust
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/relish-work/relish-gpu/out/librelish_metal.a
+          key: relish-metal-ios17-v1-${{ hashFiles('userland/relish/apply_r8q_hakios.py') }}
+
       - name: Build librelish_metal.a (Rust, aarch64-apple-ios)
+        if: steps.cache-relish-rust.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           W="$RUNNER_TEMP/relish-work"
@@ -54,8 +62,8 @@ jobs:
         run: |
           set -euo pipefail
           W="$RUNNER_TEMP/relish-work"
-          MESA_SHA=85fda3b311e270f9c23f68e50455a8ba1e2860c9
-          UNIXNU_SHA=453f1a892a9b1675021303f8a6e2d7bb0e3d9702
+          MESA_SHA=85fda3b36405bcaea8bffc64aa4f2651dc90770d
+          UNIXNU_SHA=453f1a893a923c81c99efc2ca08a4f4bd69312d3
           python3 -m venv "$W/venv"
           "$W/venv/bin/pip" -q install meson mako pyyaml packaging
           export PATH="$W/venv/bin:/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:$PATH"
