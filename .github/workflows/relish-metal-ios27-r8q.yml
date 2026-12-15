@@ -5,7 +5,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -13,7 +13,7 @@ jobs:
       - name: Install host deps, Rust 1.98.0 (aarch64-apple-ios), and select Xcode
         run: |
           set -euo pipefail
-          brew install bison flex ninja
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install bison flex
           XCODE_APP=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1 || echo /Applications/Xcode.app)
           sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
@@ -73,7 +73,7 @@ jobs:
           MESA_SHA=85fda3b36405bcaea8bffc64aa4f2651dc90770d
           UNIXNU_SHA=453f1a893a923c81c99efc2ca08a4f4bd69312d3
           python3 -m venv "$W/venv"
-          "$W/venv/bin/pip" -q install meson mako pyyaml packaging
+          "$W/venv/bin/pip" -q install meson ninja mako pyyaml packaging
           export PATH="$W/venv/bin:/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:/usr/local/opt/bison/bin:/usr/local/opt/flex/bin:$PATH"
 
           git init -q "$W/mesa"
