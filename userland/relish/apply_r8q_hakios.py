@@ -519,7 +519,8 @@ s = s.replace(
     1,
 )
 assert "rg_cpu_cache_flush_mapped(const void *ptr, uint64_t size)" in s
-mirror_helper = """void
+mirror_helper = """void rg_mirror_copy_out(void *dst, const void *src, uint64_t size);
+void
 rg_mirror_copy_out(void *dst, const void *src, uint64_t size)
 {
 #ifdef __APPLE__
