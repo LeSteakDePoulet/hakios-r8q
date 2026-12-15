@@ -459,4 +459,17 @@ s = s.replace("../../../../metal-work/metal2vulkan/",
               "../../../metal-work/metal2vulkan/")
 open(p, "w").write(s)
 
+# 7. src/gallium/relish_gallium.c: iPhoneOS SDK stubs <mach/mach_vm.h> with #error
+p = os.path.join(ROOT, "src/gallium/relish_gallium.c")
+s = open(p).read()
+assert "#include <mach/mach_vm.h>" in s
+s = s.replace(
+    "#include <mach/mach_vm.h>",
+    "#include <mach/vm_map.h>\n"
+    "extern kern_return_t mach_vm_region(vm_map_t, mach_vm_address_t *, mach_vm_size_t *, "
+    "vm_region_flavor_t, vm_region_info_t, mach_msg_type_number_t *, mach_port_t *);",
+    1,
+)
+open(p, "w").write(s)
+
 print("apply_r8q_hakios.py: patched relish-gpu cleanly for r8q (Adreno 650 + HakiosGPU + iOS 27.2)")
