@@ -138,7 +138,7 @@ diff --git a/src/freedreno/vulkan/tu_knl_darwin.cc b/src/freedreno/vulkan/tu_knl
 +      di->highest_bank_bit = hk_param(0x10, &v) ? (uint32_t)v : 16u;
 +      di->ubwc_swizzle = hk_param(0x12, &v) ? (uint32_t)v : 6u;
 +      di->macrotile_mode = hk_param(0x13, &v) ? (uint32_t)v : 1u;
-+      di->ubwc_version = 4; /* Adreno 650 = UBWC 4.0 */
++      di->ubwc_version = 3; /* Adreno 650 (SM8250) = UBWC 3.0 */
 +      di->flags = 0; /* kernel assigns IOVA via BoMap (MSM_INFO_GET_IOVA) */
 +      return KERN_SUCCESS;
 +   }

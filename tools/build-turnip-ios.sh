@@ -43,8 +43,8 @@ if [ "$target" = ios ]; then
 	out=$T/build-ios
 	sdk=$(xcrun --sdk iphoneos --show-sdk-path)
 	cross=$T/ios16.cross
-	flags="'-target', 'arm64-apple-ios16.0', '-isysroot', '$sdk', '-fstack-protector-strong'"
-	lflags="'-target', 'arm64-apple-ios16.0', '-isysroot', '$sdk', '-fstack-protector-strong', '-Wl,-fixup_chains'"
+	flags="'-target', 'arm64-apple-ios17.4', '-isysroot', '$sdk', '-fstack-protector-strong'"
+	lflags="'-target', 'arm64-apple-ios17.4', '-isysroot', '$sdk', '-fstack-protector-strong', '-Wl,-fixup_chains'"
 	cat > "$cross" <<EOF
 [binaries]
 c = '$(xcrun --sdk iphoneos --find clang)'
