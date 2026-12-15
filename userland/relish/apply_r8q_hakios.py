@@ -555,6 +555,16 @@ rg_mirror_copy_out(void *dst, const void *src, uint64_t size)
 uint64_t
 rg_cpu_cache_flush_mapped(const void *ptr, uint64_t size)"""
 s = s.replace("uint64_t\nrg_cpu_cache_flush_mapped(const void *ptr, uint64_t size)", mirror_helper, 1)
+# Lower load_local_invocation_index for ir3 (backboardd Liquid Glass / cameracaptured compute shaders)
+assert "   if (stage == MESA_SHADER_COMPUTE)\n      NIR_PASS(_, nir, nir_lower_compute_system_values, NULL);" in s
+s = s.replace(
+    "   if (stage == MESA_SHADER_COMPUTE)\n      NIR_PASS(_, nir, nir_lower_compute_system_values, NULL);",
+    "   if (stage == MESA_SHADER_COMPUTE) {\n"
+    "      const nir_lower_compute_system_values_options csv = {.lower_local_invocation_index = true};\n"
+    "      NIR_PASS(_, nir, nir_lower_compute_system_values, &csv);\n"
+    "   }",
+    1,
+)
 open(p, "w").write(s)
 
 print("apply_r8q_hakios.py: patched relish-gpu cleanly for r8q (Adreno 650 + HakiosGPU + iOS 27.2)")
