@@ -5,7 +5,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -13,7 +13,7 @@ jobs:
       - name: Install host deps, Rust 1.98.0 (aarch64-apple-ios), and select Xcode
         run: |
           set -euo pipefail
-          brew install bison flex glslang ninja
+          brew install bison flex ninja
           XCODE_APP=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1 || echo /Applications/Xcode.app)
           sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
