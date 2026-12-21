@@ -13,3 +13,9 @@ DeviceTree*.bin
 identity.bin
 *.img
 *.tar
+
+# iOSOnAnd tracker (keep tokens and CLI outside tracked files)
+.env
+.env.*
+cli.mjs
+TRACKER_QUEUE.md
