@@ -25,16 +25,25 @@
 
 extern "C" void sm2_logs(const char *s)
 {
+	/* Perf (ios27-redfin perf L1): avoid unconditional /dev/console writes mid-gesture;
+	 * only write to /dev/console when SWEET_MTL2_CONSOLE_LOG=1 is set in env. */
+	static int console_enabled = -1;
+	if (console_enabled == -1) {
+		const char *ce = getenv("SWEET_MTL2_CONSOLE_LOG");
+		console_enabled = (ce && ce[0] == '1') ? 1 : 0;
+	}
+	static int console = -2, file = -2;
+	if (console_enabled && console == -2)
+		console = open("/dev/console", O_WRONLY | O_NOCTTY);
+	if (file == -2)
+		file = open("/var/local/mtl2.log", O_WRONLY | O_APPEND);
+	if ((!console_enabled || console < 0) && file < 0)
+		return;
 	char buf[700];
 	int n = snprintf(buf, sizeof(buf), "MTL2[%d %s]: %s\n", getpid(), getprogname(), s);
 	if (n > (int)sizeof(buf) - 1)
 		n = (int)sizeof(buf) - 1;
-	static int console = -2, file = -2;
-	if (console == -2)
-		console = open("/dev/console", O_WRONLY | O_NOCTTY);
-	if (file == -2)
-		file = open("/var/local/mtl2.log", O_WRONLY | O_APPEND);
-	if (console >= 0)
+	if (console_enabled && console >= 0)
 		write(console, buf, (size_t)n);
 	if (file >= 0)
 		write(file, buf, (size_t)n);
@@ -230,11 +239,26 @@ static io_service_t wait_for_redwood_gpu(long patience, long *waited)
 		CFPreferencesSetAppValue(CFSTR("CAEnableFramebufferCompression"), kCFBooleanFalse, kCFPreferencesCurrentApplication);
 		CFPreferencesSetAppValue(CFSTR("CAEnableIOSurfaceCompression"), kCFBooleanFalse, kCFPreferencesCurrentApplication);
 		CFPreferencesSetAppValue(CFSTR("CAEnableDeepFramebuffer"), kCFBooleanFalse, kCFPreferencesCurrentApplication);
-		/* the runtime's VkPipeline makings count into the telemetry (V row) */
-		setenv("METAL2VULKAN_LOG_PIPELINES", "1", 0);
-		/* iOS 27 Liquid Glass & performance defaults (overridable via /var/local/mtl2-env) */
+
+		/* iOS 27 performance defaults ported from ios27-redfin (overridable via /var/local/mtl2-env):
+		 * - Disable pipeline spam logging by default
+		 * - Half-scale Liquid Glass backdrops (4x fewer fragment pixels & 4x smaller dc civac flushes)
+		 * - Disable CA luma boost pass (OPT 91) and CA auto-throttle (OPT 216) in backboardd
+		 * - Cache large 3x Retina glyphs + enable draw reordering in RenderBox (SpringBoard/Widgets)
+		 * - Default TU_DEBUG=noubwc (safe on Adreno 650, zero disk log overhead) */
+		setenv("METAL2VULKAN_LOG_PIPELINES", "0", 0);
 		setenv("SWEET_MTL2_DEXR", "1", 0);
 		setenv("SWEET_MTL2_FLUSH", "1", 0);
+		setenv("TU_DEBUG", "noubwc", 0);
+		const char *prog = getprogname();
+		if (prog && strcmp(prog, "backboardd") == 0) {
+			setenv("CA_BACKDROP_SCALE", "2", 0);
+			setenv("CA_DISABLE_THROTTLE", "1", 0);
+			setenv("CA_DISABLE_LUMA_BOOST", "1", 0);
+		} else if (prog && (strcmp(prog, "SpringBoard") == 0 || strcmp(prog, "WidgetRenderer_Default") == 0)) {
+			setenv("RB_MAX_GLYPH_MASK_AREA", "262144", 0);
+			setenv("RB_SCHEDULER", "7", 0);
+		}
 		/* debugging: KEY=VALUE lines of /var/local/mtl2-env into this process's environment */
 		if (FILE *ef = fopen("/var/local/mtl2-env", "r")) {
 			char line[256];
@@ -248,6 +272,19 @@ static io_service_t wait_for_redwood_gpu(long patience, long *waited)
 				}
 			}
 			fclose(ef);
+		}
+		/* Apply QuartzCore debug options dynamically in backboardd (OPT 91 = CA_DISABLE_LUMA_BOOST, OPT 216 = CA_DISABLE_THROTTLE) */
+		if (prog && strcmp(prog, "backboardd") == 0) {
+			typedef void (*ca_set_opt_fn)(int, int);
+			ca_set_opt_fn set_opt = (ca_set_opt_fn)dlsym(RTLD_DEFAULT, "CASetDebugOption");
+			if (set_opt) {
+				const char *v91 = getenv("CA_DISABLE_LUMA_BOOST");
+				if (!v91 || v91[0] != '0')
+					set_opt(91, 1);
+				const char *v216 = getenv("CA_DISABLE_THROTTLE");
+				if (!v216 || v216[0] != '0')
+					set_opt(216, 1);
+			}
 		}
 		/* debugging: Turnip options for this process from /var/local/mtl2-tu-debug (TU_DEBUG), its log to /var/local/turnip-<proc>.log */
 		{
