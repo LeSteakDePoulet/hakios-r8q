@@ -33,7 +33,9 @@ if [ ! -d "$T/mesa/src" ]; then
 	done
 	for p in "$ROOT"/userland/turnip/patches/*.patch; do git -C "$T/mesa" apply "$p"; done
 fi
-export PATH=$T/venv/bin:/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:$PATH
+BISON_BIN="$(brew --prefix bison 2>/dev/null || echo /opt/homebrew/opt/bison)/bin"
+FLEX_BIN="$(brew --prefix flex 2>/dev/null || echo /opt/homebrew/opt/flex)/bin"
+export PATH="$T/venv/bin:$BISON_BIN:$FLEX_BIN:$PATH"
 opts="-Dgallium-drivers= -Dvulkan-drivers=freedreno -Dfreedreno-kmds=darwin -Dtu-darwin-abi-dir=$ROOT/userland/turnip
  -Dplatforms=macos -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dopengl=false -Dgles1=disabled -Dgles2=disabled
  -Dllvm=disabled -Dshared-glapi=disabled -Dxmlconfig=disabled -Dshader-cache=disabled -Dtools= -Dbuild-tests=false
