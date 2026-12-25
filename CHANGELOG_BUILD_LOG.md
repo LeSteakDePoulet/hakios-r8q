@@ -63,3 +63,63 @@ Chronological log of every kernel, driver, GPU, storage, and partition change, w
 - **How to revert**:
   - Buttons: revert `pon = <0x008>` in `hakios-r8q/board.dts`.
   - Wi-Fi: `git checkout -- drivers/board/lx.c drivers/board/wifi.c drivers/board/apple80211.c include/board/lx.h include/board/sta.h kernel/lx/ arch/arm64/boot/dts/r8q/soc.dtsi` and remove `drivers/board/qca6390_pcie.{c,h}`.
+
+---
+
+## 2026-12-25 — Brightness Slider (`AppleARMBacklight`) + Apple ID / Storefront / FairPlay / Mescal
+- **What changed**:
+  - **Brightness Slider (`drivers/board/backlight.c` + `drivers/iokit/MiniIOMobileFramebuffer.cpp`)**:
+    - Exported `hakios_backlight_get_level()` and `hakios_backlight_set_level(uint32_t level)` from `drivers/board/backlight.c` to drive our already-working `backlight=2` DCS backlight driver.
+    - Added `class AppleARMBacklight : public IOService` child service attached to `IOMobileFramebuffer` when `backlight>=2`, publishing `backlight-control`, `new-backlight-architecture`, `backlight-marketing-table`, `IODisplayParameters.brightness` (`0..1000`), `MinNits..MaxNits` (`2..500`), `user-accessible-max-nits` / `digital-dimming-min-nits` (16.16 fixed-point), `backlight-calibration-parameters`, and `IOMFBBrightnessLevel`, with `setProperties()` handling both `"brightness"` and `"brightness-nits"` writes.
+  - **Apple ID & Store Services (ramdisk `etc/inject.conf`, `var/hakios-store.conf`, `etc/var.skel`, `etc/rc.jobs`)**:
+    - Enabled the 5 prebuilt upstream Apple ID / Store / FairPlay / Mescal dylibs already present in `/hakios/lib/`:
+      - `libhakios-mad.dylib` → `mobileactivationd` (short-circuits activation state to `"Activated"`)
+      - `libhakios-kc.dylib` → `akd`, `accountsd` (rewrites `akpu` → `cku` so GrandSlam tokens persist without a Secure Enclave passcode)
+      - `libhakios-store.dylib` → `appstored`, `amsaccountsd`, `AppStore`, `accountsd`, `jetpackassetd` (with `/var/hakios-store.conf`: `HAKIOS_MAKE_TYPES=1`, `HAKIOS_FAKE_MEDIA_TOKEN=1`, `HAKIOS_NO_APPSSO=1`, `HAKIOS_FIX_ICONS=1`)
+      - `libhakios-fairplay.dylib` → `fairplayd.H2` (fast-fails FairPlay MIG RPCs instead of stalling AMS)
+      - `libhakios-mescal.dylib` → `appstored`, `itunesstored`, `AppStore`, `Weather`, `WeatherWidget`, `com.apple.weatherkit.authservice`, and other AMS clients (delegates `AMSMescal` signing to `127.0.0.1:8099/sign` via on-device `sapd`).
+- **Verified on device**: Control Center & Settings brightness slider works smoothly! Weather forecasts and App Store Today feed load 100% on-device. (Apple ID sign-in paused by user since stock App Store downloads require FairPlay DRM.)
+- **How to revert**: `git checkout -- drivers/board/backlight.c drivers/iokit/MiniIOMobileFramebuffer.cpp`.
+
+---
+
+## 2026-12-25 — Wi-Fi Clean Join & Auto-Reconnect at Boot (`apple80211.c`)
+- **What changed**:
+  - Patched `drivers/board/apple80211.c`:
+    - Added `COUNTRY_CODE` (`get 51` / `set 51`, default `"US"`) to eliminate `wifid`'s 6-second blocking retry loop when opening password prompts.
+    - Fixed `EVENT_ASSOC_DONE` payload from `NULL, 0` to iOS 27's required **540-byte `assoc_record[540]`**, eliminating the false `"Failed to join network"` popup and enabling `wifid` to persist Known Networks.
+    - Upgraded `struct apple80211_scan_result` from 1164 B (iOS 16.5) to iOS 27's **2280 B (`0x8e8`)** with `mach_continuous_time()` ns `timestamp` at `+0x8d0`, fixing `Invalid driver cache` so `wifid` automatically reconnects to Known Networks at boot.
+- **Verified on device**: Wi-Fi joins cleanly on first password entry with zero error popups and **automatically reconnects after reboot**!
+- **How to revert**: `git checkout -- drivers/board/apple80211.c`.
+
+---
+
+## 2026-12-25 — Procursus + Sileo 2.5.1 + OpenSSH + On-Device `.ipa` Installer (`ipainstalld`)
+- **What changed**:
+  - Installed Procursus `1800`, **Sileo 2.5.1**, ElleKit `0.4.5`, PreferenceLoader, and OpenSSH `9.7p1` (port `2222`) onto persistent `/private/var/jb`.
+  - Built `/var/jb/usr/bin/register_app` signed with Procursus `ldid` (`v2.1.5-procursus7`) DER entitlements (`com.apple.private.InstallCoordination.allowed`, `com.apple.private.InstallCoordination.diskImageContentRegistration`) using iOS 27.2's `+[IXAppInstallCoordinator registerContentsForDiskImageAtURL:options:withError:]` (replacing deprecated `LSApplicationWorkspace registerApplicationDictionary:` from older `uicache`), run inside `launchd`'s `system` domain via `launchctl bootstrap system`.
+  - Built `/var/jb/usr/bin/ipainstalld` (Go `ios/arm64` web uploader on port `8088`) and `/var/jb/usr/bin/ipa-install` CLI, plus `/var/jb/prep.sh` auto-registration on boot.
+  - Created `/private/var/jb/var/mobile/Library/Caches/Sileo/Database` owned by `mobile:mobile` so Sileo's SQLite database initializes cleanly.
+- **Verified on device**: Both **Sileo** and sideloaded decrypted **Discord** appear on SpringBoard in <2 seconds and launch cleanly! Live SSH (`root@<phone-ip>:2222`) and web `.ipa` installer (`http://127.0.0.1:8088`) both work.
+- **How to revert**: Remove `/private/var/jb` or stop `ipainstalld` / `sshd` in `/var/jb/prep.sh`.
+    - Added `/var/sapd/sapd >> /var/sapd.log &` to `etc/rc.jobs` (harmless no-op until optional `sapd` + `sapd-home` are copied to persistent `/private/var/sapd/`).
+- **Status**:
+  - **Brightness slider**: **Verified working on device** (`AppleARMBacklight` + DCS `backlight=2`); updated iOSOnAnd tracker `brightness` → `works`.
+  - **Follow-up fixes packed into `Mu-r8q-hakios-hmetal.img` (`AVB0 sha256=acc06ee2af9ba9e7...`)**:
+    - **Wi-Fi `COUNTRY_CODE` (ioctl 51) + 540-byte `EVENT_ASSOC_DONE` + 2280-byte `SCAN_RESULT` timestamp (`drivers/board/apple80211.c`)**: Added `get 51` / `set 51`, 540-byte `assoc_record[540]` payload on `EVENT_ASSOC_DONE` (eliminating "Failed to join network" and persisting Known Networks), and upgraded `struct apple80211_scan_result` from 1164 B (iOS 16.5) to iOS 27's 2280 B (`0x8e8`) with `mach_continuous_time()` ns `timestamp` at `+0x8d0` so `wifid` / CoreWiFi no longer rejects scan results as stale (`Invalid driver cache`) during boot auto-join.
+    - **ElleKit runtime (`/var/jb/usr/lib/libellekit.dylib` → `libsubstrate.dylib` / `CydiaSubstrate.framework`)**: Packed ElleKit 0.4.5 (797 KB) via `var.skel` — verified `hooked_SecItemAdd fired=YES` and `AMSFairPlayGetDeviceType` / `AMSFairPlayGetHardwareInfo` hooked.
+    - **On-device `sapd` signer (`/hakios/sapd/sapd` + `sapd-home`) + `libhakios-mad.dylib` dict fix**: Cross-built `tools/sapd` (`sapd-ios` 7.9 MB + Unicorn 2.1.4 + 4 SAP assets, local build only — never committed to git) on `127.0.0.1:8099` and fixed `mobileactivationd` `CFDictionaryRef` activation state crash. **Verified on device**: **Weather forecasts** AND **App Store feed** both load 100% on-device!
+    - **Anisette v3 hook (`libhakios-anisette.dylib`, `arm64e`)**: Hooked all iOS 27.2 `AKAnisetteProvisioningService` (`device:`), `AKNativeAnisetteService` (`_tq_` + `eraseAnisette*`), and `__NSURLSessionLocal` `dataTaskWithRequest*` in `akd` to align all 8 Anisette headers (`X-Apple-I-MD`, `X-Apple-I-MD-M`, `X-Apple-I-MD-RINFO`, `X-Apple-I-MD-LU`, `X-Mme-Device-Id`, `X-Apple-I-Client-Time`, `X-Apple-I-SRL-NO`, `X-MMe-Client-Info`) AND the `cpd` dictionary inside `GsService2` XML plist bodies (fixing Apple GSA `ec = -80044`).
+- **How to revert**:
+  - Kernel brightness: `git checkout -- drivers/board/backlight.c drivers/iokit/MiniIOMobileFramebuffer.cpp` and rebuild XNU.
+  - Wi-Fi `COUNTRY_CODE`: `git checkout -- drivers/board/apple80211.c` and rebuild XNU.
+  - Apple ID / Anisette / Store / ElleKit / `sapd`: remove the `inject.conf`, `hakios-store.conf`, ElleKit `var.skel`, and `/hakios/sapd` blocks from `scratch/repack_hakios_hmetal.sh` and repack.
+
+---
+
+## 2026-12-25 — Wi-Fi Auto-Join Verified + Sileo 2.5.1 + On-Device IPA Installer (`ipainstalld`)
+- **Verified on device**: Wi-Fi now **auto-joins at boot** cleanly with zero "Failed to join network" popup (thanks to `COUNTRY_CODE` ioctl 51 + 540-byte `EVENT_ASSOC_DONE` + 2280-byte `SCAN_RESULT` `+0x8d0` timestamp); updated iOSOnAnd tracker `wifi` entry.
+- **What changed**:
+  - Built Procursus rootless bootstrap (`1800`) + **Sileo 2.5.1** + **ElleKit 0.4.5** + **PreferenceLoader 2.2.6-1** + **OpenSSH 9.7p1-1** + **`/var/jb/usr/bin/ipa-install`** + **`/var/jb/usr/bin/ipainstalld`** (on-device Safari/LAN web IPA installer on port `8088` using `uicache -p`) into `scratch/jb_bundle.tar.gz` (41 MB).
+  - Cross-built one-time `/hakios/bin/jb_install` (`ios/arm64` Go binary, launched via `rc.jobs`) that downloads & extracts `jb_bundle.tar.gz` once over Wi-Fi into persistent `/private/var/jb` (preserving `4755` SUID bits), writes `.hakios_jb_installed`, and runs `/var/jb/prep.sh` to register Sileo on SpringBoard and start `ipainstalld` on `http://127.0.0.1:8088`.
+- **How to revert**: Remove `/hakios/bin/jb_install` from `rc.jobs` and `/root/r8q_repack/tree/bin/jb_install` and repack.

@@ -20,8 +20,10 @@ This page tracks **what works**, **how it works** (drivers, hardware registers, 
 | **Battery Fuel Gauge & Charging Status** | Working | `battery=1` (`drivers/board/battery.c`) | MAX77705 over bit-bang I2C (`gpio28`/`gpio29`), shows real % & charging in iOS |
 | **CPU Frequency Scaling (`cpufreq-epss`)** | Working | `cpufreq=1` (`drivers/board/cpufreq.c`) | Scales up to 1.80 / 2.42 / 2.84 GHz (~3.4× speedup) |
 | **Thermal Throttling (`TSENS`)** | Working | `thermal=2 th_trip=680 th_clear=620` | Reads SM8250 TSENS (`0x0c263000`, `0x0c265000`), throttles >68 °C and recovers <62 °C |
-| **Wi-Fi (QCA6390 PCIe0 / `ath11k` + MHI)** | Working | `wifi=1 wifi_mac=02:11:22:33:44:55` | QCA6390 over SM8250 PCIe RC0 + MHI (`qca6390_pcie.c`, `lx_mhi.c`, `mhi_host.c`, `RADIO_TABLES=64`, iOS 27 656-byte `apple80211_assoc` decoder); scans and joins networks |
-| **Backlight Control (DCS)** | In progress | `backlight=2` (`dcs`, `10..1023`, 2-byte MSB-first) | Kernel DSI0 DCS backlight initializes cleanly; Control Center brightness slider is still greyed out in userspace |
+| **Wi-Fi (QCA6390 PCIe0 / `ath11k` + MHI)** | Working | `wifi=1 wifi_mac=02:11:22:33:44:55` | QCA6390 over SM8250 PCIe RC0 + MHI (`qca6390_pcie.c`, `lx_mhi.c`, `mhi_host.c`, `RADIO_TABLES=64`, iOS 27 656-byte `assoc` + 540-byte `EVENT_ASSOC_DONE` + 2280-byte scan result); clean join & auto-reconnect at boot |
+| **Backlight Control (`AppleARMBacklight` + DCS)** | Working | `backlight=2` (`dcs`, `10..1023`, 2-byte MSB-first) | `AppleARMBacklight` child service in `MiniIOMobileFramebuffer.cpp` drives kernel DSI0 DCS backlight; Control Center & Settings brightness slider works smoothly |
+| **App Store Feed & Weather Forecasts** | Working | On-device `sapd` (`127.0.0.1:8099`) + `libhakios-mescal/store/fairplay/mad` | Weather forecasts and App Store Today feed load natively on-device |
+| **Procursus + Sileo 2.5.1 + `.ipa` Installer + SSH** | Working | `/private/var/jb` (`ipainstalld` :8088, `sshd` :2222, `register_app`) | Registers `/private/var/jb/Applications/*.app` in <2s via iOS 27.2 `IXAppInstallCoordinator` disk-image API; verified with Sileo & decrypted `.ipa` apps (e.g. Discord) launching on SpringBoard |
 | **Bluetooth (QCA6390 UART)** | In progress | `bt=2` (`drivers/board/bt_uart.c`) | RPMh rails (`smpa4`/`smpa6`/`smpa5`/`smpc8`/`rfclka1`), `BT_EN` (GPIO 76 SOUTH), and GCC HWCG fixed; UART HCI handoff still needs debugging |
 | **Audio (Speakers / Mic / Earphone)** | Not working yet | — | LPASS / SoundWire / codec (`wcd938x` / speaker amp) not yet configured in `board.dts` |
 | **Camera / Sensors (IMU) / Cellular** | Not working yet | — | Not brought up yet |
@@ -71,11 +73,7 @@ This page tracks **what works**, **how it works** (drivers, hardware registers, 
 
 ## What Does Not Work Yet (and Why)
 
-### 1. Control Center Brightness Slider (Userspace)
-- **Symptom**: Kernel DCS backlight (`backlight=2`, `DSI0 0xae94000 v2.4`, `10..1023`, 2-byte MSB-first) initializes cleanly, but the Control Center brightness slider stays greyed out.
-- **Next step**: Wire `AppleARMBacklight` fixed-point IORegistry properties or update `libhakios-brightness.dylib` for iOS 27 CoreBrightness.
-
-### 2. Bluetooth (`bt=2`, QCA6390 over QUPv3 UART6)
+### 1. Bluetooth (`bt=2`, QCA6390 over QUPv3 UART6)
 - **What's already done**:
   - `board.dts` configures `qupv3_se6_4uart` (`serial-engine = 0x998000`, `wrapper = 0x9c0000`, `uart-pins = <16 17 18 19>`, `sw-ctrl = <124>`).
   - Verified SM8250 GCC clock offsets (`0x17004`, `0x17008`, `0x1772c`, `clock-source = 0x17730`, `vote-register = 0x52008`, `votes = <9 8 6 7 16>`).
@@ -83,5 +81,5 @@ This page tracks **what works**, **how it works** (drivers, hardware registers, 
   - Power rails (`smpa4`, `smpa6`, `smpa5`, `smpc8`, `rfclka1`) and `BT_EN` come up cleanly.
 - **What's left**: Capture a `logdump` after `clocks_on()` to debug GENI UART6 baud/protocol, `htbtfw20.tlv` / `htnv20.bin` firmware download, and `bt-host` handoff to `bluetoothd`.
 
-### 3. Audio (Speakers, Microphones, Bluetooth Audio) & Haptics
+### 2. Audio (Speakers, Microphones, Bluetooth Audio) & Haptics
 - **Root cause**: LPASS / SoundWire / CS35L41 speaker amp and MAX77705 LRA haptics drivers have not yet been ported from iOS 16.5 to XNU 12377.
