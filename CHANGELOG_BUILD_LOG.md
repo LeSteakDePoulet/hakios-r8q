@@ -189,3 +189,12 @@ Chronological log of every kernel, driver, GPU, storage, and partition change, w
   - Unplugging immediately updates `battery_charger_present=0` / `battery_charging=0` (`battery_chg_ok=0x32`).
   - **YouTube.app** (`com.google.ios.youtube`) registered cleanly via InstallCoordination alongside Sileo and Discord!
 - **How to revert**: `git checkout -- drivers/board/battery.c drivers/board/venus.c` in `hakios-xnu-kernel`.
+
+### 2026-12-25 — Enable Adreno 650 Metal for Sideloaded IPAs (`/var/jb/Applications/`) & Verified Minecraft Launch
+- **Root cause**: `HakiosMetal.bundle` (`arm64e`, GPU-46) auto-enabled Metal for third-party apps by matching `/containers/Bundle/Application/` in the executable path, hiding the Metal device from apps installed under `/var/jb/Applications/` via the web IPA installer (`minecraftpe`, `YouTube`, `Discord`, etc.). `minecraftpe` logged `minecraftpe is not shown the device` → `[Graphics] The graphics context was lost` → `SIGABRT` after ~8 s.
+- **Fix**: Patched the path match string in `HakiosMetal.bundle/HakiosMetal` (`0x81796d`) from `/containers/Bundle/Application/` to `/var/` (NUL-padded, re-signed with `procursus-ldid -S`), covering both `/var/containers/Bundle/Application/` (App Store) and `/var/jb/Applications/` (sideloaded IPAs) without exposing Metal to Apple system daemons in `/usr/`, `/System/`, or `/Applications/`.
+- **Verified live**:
+  - `minecraftpe` initialized `Adreno (hakios-metal, chip 0x6050002)` on `IOAcceleratorES` and loaded into the game cleanly.
+  - MAX77705 `CHG_INT_OK` (`0xB2`) verified on PC USB: `battery_chg_ok=95 (0x5F, CHGIN_OK=1)`, `battery_charger_present=1`, `battery_charging=1`, `battery_ilim_ma=700` (AICL backoff from 1500 mA on PC USB; 1500 mA on wall adapter).
+  - Baked into `Mu-r8q-hakios-hmetal.img` (`AVB0 sha256=d290b6e2e9de20ae...`).
+- **How to revert**: Remove the `/var/` patch step from `repack_hakios_hmetal.sh` and re-copy unmodified `hmetal-r8q/HakiosMetal.bundle/HakiosMetal`.
