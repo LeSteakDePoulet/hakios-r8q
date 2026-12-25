@@ -164,3 +164,16 @@ Chronological log of every kernel, driver, GPU, storage, and partition change, w
   - `idroid-nacd` fetched and SHA-256-verified `AppleAccount_26A434` (4.77 MB) on device and signed iCloud NAC requests; `idroid-anisetted` provisioned GSA Anisette and served OTPs.
   - **Apple Account & iCloud sign-in with 2FA succeeded in Settings** (`setup.icloud.com/setup/signin/v2/login` HTTP 200, `loginDelegates` HTTP 200 `status=0`; account shows signed in after reopening Settings).
 - **How to revert**: `launchctl bootout` `dev.idroid.ext.{anisetted,nacd}`, remove `/var/jb/usr/lib/TweakInject/AuthCompat.dylib` + `/var/jb/usr/libexec/idroid-{anisetted,nacd}`, and restore the previous `inject.conf` block in `scratch/repack_hakios_hmetal.sh`.
+
+---
+
+## 2026-12-25 — APFS 90 GiB Commit Storm Fix (`75x` Fewer Commits) + `backboardd` CPU & Thermal Tuning
+- **What changed**:
+  - **`fs/apfs/apfs_w.c`**: Fixed `apfs_w_queues_full()` to count only *dirty* chunk bitmaps and CIBs instead of total `w->chunk_count` (720 chunks on our 90 GiB container), which had permanently exceeded `sfq_tree_node_limit` and forced a synchronous container commit + 2 UFS cache flushes on almost every write/create/setattr. Also added `fq_flush()` in `apfs_w_io_done()` (per `ios27-redfin` FS-05).
+  - **`fs/apfs/apfs_rw.c`**: Updated `apfs_rw_fsync()` to match stock iOS 27 APFS (push dirty file pages without forcing a container commit on plain `fsync(2)`; `F_BARRIERFSYNC`, `F_FULLFSYNC`, `sync(2)`, and the 1 s age-commit still commit normally).
+  - **`hmetal/env` & `cmdline`**: Removed `backboardd:CA_DISABLE_THROTTLE=1` (eliminating 156% idle `backboardd` CPU spin) and raised thermal throttle to `th_trip=720 th_clear=650` (72 °C / 65 °C).
+- **Verified on device**:
+  - APFS commits dropped **75x** (`1 commit per 2.6 ops` → `1 commit per 195 ops`, `288` commits across `56,221` ops).
+  - UFS cache flushes dropped **21x** (`100 flushes/s` → `4.6 flushes/s`); `rw_commit` lock time dropped **97x** (`53.4 s` → `0.55 s`); `backboardd` dropped out of the top-10 CPU list.
+  - Both `tiann/iauth` daemons (`idroid-anisetted`, `idroid-nacd`) and `/System/Library/VideoDecoders/ExampleIPB.videodecoder` auto-started cleanly on boot.
+- **How to revert**: `git checkout -- fs/apfs/apfs_w.c fs/apfs/apfs_rw.c` in `hakios-xnu-kernel`.
