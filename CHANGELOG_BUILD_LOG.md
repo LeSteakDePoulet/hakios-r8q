@@ -136,3 +136,19 @@ Chronological log of every kernel, driver, GPU, storage, and partition change, w
   - Built Procursus rootless bootstrap (`1800`) + **Sileo 2.5.1** + **ElleKit 0.4.5** + **PreferenceLoader 2.2.6-1** + **OpenSSH 9.7p1-1** + **`/var/jb/usr/bin/ipa-install`** + **`/var/jb/usr/bin/ipainstalld`** (on-device Safari/LAN web IPA installer on port `8088` using `uicache -p`) into `scratch/jb_bundle.tar.gz` (41 MB).
   - Cross-built one-time `/hakios/bin/jb_install` (`ios/arm64` Go binary, launched via `rc.jobs`) that downloads & extracts `jb_bundle.tar.gz` once over Wi-Fi into persistent `/private/var/jb` (preserving `4755` SUID bits), writes `.hakios_jb_installed`, and runs `/var/jb/prep.sh` to register Sileo on SpringBoard and start `ipainstalld` on `http://127.0.0.1:8088`.
 - **How to revert**: Remove `/hakios/bin/jb_install` from `rc.jobs` and `/root/r8q_repack/tree/bin/jb_install` and repack.
+
+---
+
+## 2026-12-25 — SM8250 Qualcomm Venus (`IRIS2` / `VPU 6.1.10`) Hardware Video Decoding
+- **What changed**:
+  - **Kernel Driver (`drivers/board/venus.c`, `drivers/board/sweet_venus_abi.h`, `drivers/board/drivers.c`)**:
+    - Implemented SM8250 IRIS2 (HFI v6) VideoCC (`0x0abf0000`) Lucid PLL0 (720 MHz), `MVS0C`/`MVS0` GDSC & clocks, `GCC_VIDEO_AHB/AXI0/AXI1/XO`, TrustZone `PAS_ID=9` PIL authentication (`/fw/venus.*` into `0x8d900000`), Apps SMMU Stage-1 CB (`cb=6`, `SID 0x2100`, `mask 0x400`, 256 MiB IOVA allocator), HFI v6 boot (`fw='14:VIDEO.VPU.1.0-00102-PROD-5'`), and full V6 H.264/HEVC decode session engine (host-side V6 buffer sizing, V6 plane constraints `0x201002`, `WORK_ROUTE=4`, `WORK_MODE=1` for `<=720p`, `INTERNAL_SCRATCH`/`SCRATCH_1` re-attachment on reconfig).
+    - Exposed sysctls: `kern.hakios.venus_status`, `kern.hakios.venus_debug`, `kern.hakios.venus_sfr`, `kern.sweet_venus_on=1`, `kern.sweet_venus_hevc=1`, `kern.sweet_venus_kernel=1`.
+  - **IOKit Service (`drivers/iokit/SweetVenus.cpp`, `drivers/iokit/GenericARMPE.cpp`)**: Published `SweetVenus` (`SweetVenusUserClient`) from `GenericARMPE::start()`.
+  - **VideoToolbox Plugin (`/var/jb/var/VideoDecoders/ExampleIPB.videodecoder` + `/var/jb/usr/bin/bindmount`)**:
+    - Cross-compiled `vtvenus` as a universal **`arm64` + `arm64e`** fat Mach-O (chained fixups + `0x80000002` subtype for `arm64e` `videocodecd`).
+    - Bind-mounted `/var/jb/var/VideoDecoders` onto read-only `/System/Library/VideoDecoders` (persisted via `/hakios/etc/start_ssh.sh` on boot).
+- **Verified on device**:
+  - `vtdecode --raw /var/tmp/test.264 --hw require --inproc --frames 9` decoded **9/9 frames bit-for-bit identical** to Apple's software decoder (`err=0`).
+  - **Safari live 720p H.264 playback** verified through `/usr/libexec/videocodecd` → `ExampleIPB.videodecoder` → `SweetVenus` (`296/300` & `362` frames decoded in hardware, `err=0`, CPU dropped from 15.1s → 3.9s).
+- **How to revert**: Remove `venus=1` from boot cmdline (or `sysctl -w kern.sweet_venus_on=0` / `touch /var/local/venus-off` to fall back to software decode), and `git checkout -- drivers/board/drivers.c drivers/iokit/GenericARMPE.cpp` + remove `drivers/board/venus.c`, `drivers/board/sweet_venus_abi.h`, `drivers/iokit/SweetVenus.cpp`.
