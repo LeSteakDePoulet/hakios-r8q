@@ -102,6 +102,19 @@ Chronological log of every kernel, driver, GPU, storage, and partition change, w
   - Created `/private/var/jb/var/mobile/Library/Caches/Sileo/Database` owned by `mobile:mobile` so Sileo's SQLite database initializes cleanly.
 - **Verified on device**: Both **Sileo** and sideloaded decrypted **Discord** appear on SpringBoard in <2 seconds and launch cleanly! Live SSH (`root@<phone-ip>:2222`) and web `.ipa` installer (`http://127.0.0.1:8088`) both work.
 - **How to revert**: Remove `/private/var/jb` or stop `ipainstalld` / `sshd` in `/var/jb/prep.sh`.
+
+---
+
+## 2026-12-25 — GPU-46 `hmetal` Upgrade + UBWC Render Targets + SM8250 Source Split Zero-Copy MDP Scanout
+- **What changed**:
+  - **GPU-46 `HakiosMetal.bundle`** (`9.2 MB`, `arm64e`, built on Hackintosh from latest `DenialOfGravity/ios27-redfin` `60100ae` with `kChipA650` + `tileAlignW=96` + `dc civac` + updated Mesa 25.0.7 `air_to_nir.c` + live `/private/var/local/hmetal/env` override in `HMPluginEnv.m`).
+  - **UBWC Render Targets & Persistent Shader Cache**: Enabled `backboardd:HM_UBWC_RT=1`, `*:HM_UBWC_MEMLESS=1`, `*:HM_UBWC_STANDIN=64`, `*:HM_CS_PACK=1`, `*:HM_CULL_DEPTH=1`, `Discord:HM_RT_CACHE=32`, and created persistent `01777` `/private/var/local/hmetal-cache` (already caching 1,840+ shaders across boots). Kept `*:HM_GMEM=0` (A650 3-CCU GMEM causes tile streaks) and `HM_GATE_FLAG=0` (`SweetAccelerator`-only).
+  - **SM8250 DPU 6.0 Source Split Zero-Copy MDP Scanout** (`drivers/iokit/MiniIOMobileFramebuffer.cpp`, `soc.dtsi`, `board.dts`):
+    - Added SM8250 DPU 6.0 display offsets (`intf1 = 0x0ae6b800`, `ctl0 = 0x0ae02000`, `scanout-pipe = 0x0ae05000` VIG0) and `"display-scan"` feature.
+    - Fixed DPU 6.0 `CTL_INTF_FLUSH` interface index (`0x6b800` → `INTF_1`).
+    - Added automatic SM8250 **Source Split dual-pipe** (`VIG0` left + `VIG1` right) probing, synchronized `CTL_FLUSH`, and dual-pipe QSEED hardware scaling (`0..w/2 → 540`, `w/2..w → 540`) so `backboardd`'s IOSurfaces scan out directly in hardware with zero CPU framebuffer copy.
+- **Verified on device**: Clean full-screen display and widgets, tearing completely eliminated, fewer stutters, Discord works cleanly.
+- **How to revert**: `git checkout -- drivers/iokit/MiniIOMobileFramebuffer.cpp` in `hakios-xnu-kernel` and remove `display-scan` / `scanout-pipe` / `ctl0` from `board.dts` & `soc.dtsi`.
     - Added `/var/sapd/sapd >> /var/sapd.log &` to `etc/rc.jobs` (harmless no-op until optional `sapd` + `sapd-home` are copied to persistent `/private/var/sapd/`).
 - **Status**:
   - **Brightness slider**: **Verified working on device** (`AppleARMBacklight` + DCS `backlight=2`); updated iOSOnAnd tracker `brightness` → `works`.

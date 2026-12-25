@@ -20,6 +20,10 @@
 
 	display {
 		dsi0 = <0x0ae94000>;            // the first DSI controller (cell-index 0), reg "dsi_ctrl"
+		intf1 = <0x0ae6b800>;           // SM8250 DPU 6.0 INTF_1 (MDP 0x0ae01000 + 0x6a800, DSI0)
+		scanout-pipe = <0x0ae05000>;    // SM8250 VIG0 (MDP + 0x4000; auto-probes DMA0 0x0ae25000 if needed)
+		scanout-flush-bit = <0>;
+		ctl0 = <0x0ae02000>;            // SM8250 DPU 6.0 CTL_0 (MDP + 0x1000)
 	};
 
 	// The SoC's own pins (TLMM), for the part drivers that drive them: the touch controllers', the speaker

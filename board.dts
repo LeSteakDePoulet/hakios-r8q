@@ -9,7 +9,7 @@
 
 	// Nothing yet: a feature is listed once its driver has been seen to work on this board
 	// (Documentation/porting.md goes through them in the order to try).
-	features = "cpufreq-epss", "ddr-rpmh", "touch-stm-fts", "buttons-pmic", "gpu-a660", "bluetooth-wcn-uart";
+	features = "cpufreq-epss", "ddr-rpmh", "touch-stm-fts", "buttons-pmic", "gpu-a660", "bluetooth-wcn-uart", "display-scan";
 
 	// The panel: ss_dsi_panel_S6E3FC3_AMS646YD01_FHD (1080x2400)
 	thermal {
