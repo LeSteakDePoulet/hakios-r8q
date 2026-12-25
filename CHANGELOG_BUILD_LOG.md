@@ -177,3 +177,15 @@ Chronological log of every kernel, driver, GPU, storage, and partition change, w
   - UFS cache flushes dropped **21x** (`100 flushes/s` → `4.6 flushes/s`); `rw_commit` lock time dropped **97x** (`53.4 s` → `0.55 s`); `backboardd` dropped out of the top-10 CPU list.
   - Both `tiann/iauth` daemons (`idroid-anisetted`, `idroid-nacd`) and `/System/Library/VideoDecoders/ExampleIPB.videodecoder` auto-started cleanly on boot.
 - **How to revert**: `git checkout -- fs/apfs/apfs_w.c fs/apfs/apfs_rw.c` in `hakios-xnu-kernel`.
+
+---
+
+## 2026-12-25 — MAX77705 Unplug Detection & 1500 mA AICL Charging + Auto-Signing `ipa-install` (`YouTube.app`)
+- **What changed**:
+  - **`drivers/board/battery.c`**: Fixed MAX77705 unplug detection by checking `CHGIN_OK` (`BIT(6) = 0x40`) only (live `CHG_INT_OK` read `0x32` when unplugged with floating `BIT(5)` `WCIN_OK`). Added `max77705_write8()` to unlock `CHG_CNFG_06` (`0x0C`), set `CHG_CNFG_02` fast-charge limit to 2000 mA, and raise `CHG_CNFG_09` (`CHGIN_ILIM`) from the 500 mA USB SDP default to **1500 mA** with automatic AICL backoff down to 500 mA on low-current USB ports. Added `kern.hakios.battery_chg_ok` & `kern.hakios.battery_ilim_ma` sysctls.
+  - **`drivers/board/venus.c`**: Set `WORK_MODE=1` for 1080p streams as well.
+  - **On-device IPA installer**: Installed Procursus rootless `ldid` + `libplist-2.0.3.dylib` into `/var/jb/`, ad-hoc signed `YouTube.app` with matching bundle identifier (`com.google.ios.youtube`) + `application-identifier` entitlement, and updated `/var/jb/usr/bin/ipa-install` to auto-sign future `.ipa` uploads.
+- **Verified on device**:
+  - Unplugging immediately updates `battery_charger_present=0` / `battery_charging=0` (`battery_chg_ok=0x32`).
+  - **YouTube.app** (`com.google.ios.youtube`) registered cleanly via InstallCoordination alongside Sileo and Discord!
+- **How to revert**: `git checkout -- drivers/board/battery.c drivers/board/venus.c` in `hakios-xnu-kernel`.
