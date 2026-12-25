@@ -152,3 +152,15 @@ Chronological log of every kernel, driver, GPU, storage, and partition change, w
   - `vtdecode --raw /var/tmp/test.264 --hw require --inproc --frames 9` decoded **9/9 frames bit-for-bit identical** to Apple's software decoder (`err=0`).
   - **Safari live 720p H.264 playback** verified through `/usr/libexec/videocodecd` → `ExampleIPB.videodecoder` → `SweetVenus` (`296/300` & `362` frames decoded in hardware, `err=0`, CPU dropped from 15.1s → 3.9s).
 - **How to revert**: Remove `venus=1` from boot cmdline (or `sysctl -w kern.sweet_venus_on=0` / `touch /var/local/venus-off` to fall back to software decode), and `git checkout -- drivers/board/drivers.c drivers/iokit/GenericARMPE.cpp` + remove `drivers/board/venus.c`, `drivers/board/sweet_venus_abi.h`, `drivers/iokit/SweetVenus.cpp`.
+
+---
+
+## 2026-12-25 — Standalone Apple Account & iCloud Sign-In (`tiann/iauth` v0.4.3)
+- **What changed**:
+  - Extracted `tiann/iauth` (`dev.idroid.ext.appleauth_0.4.3_iphoneos-arm64.deb`), ran HakiOS's `pacstrip macho` + `ldid -S` on `AuthCompat.dylib` (945 PAC instructions rewritten, 0 left) and `idroid-anisetted` (1,535 PAC instructions rewritten, 0 left), and deployed `AuthCompat.dylib`, `idroid-anisetted` (`127.0.0.1:6969`), `idroid-nacd` (`127.0.0.1:19836`, plain `arm64`), and their LaunchDaemon plists into `/var/jb/`.
+  - Replaced conflicting `libhakios-{mad,kc,anisette,store,mescal}.dylib` + `sapd` in `/hakios/etc/inject.conf` with `/var/jb/usr/lib/TweakInject/AuthCompat.dylib` for the 24 Apple auth/iCloud/Store processes (keeping `libhakios-fairplay.dylib` for `fairplayd.H2`).
+  - Bootstrapped `dev.idroid.ext.anisetted` and `dev.idroid.ext.nacd` into `launchd`'s `system` domain (required for `mDNSResponder` DNS resolution) and persisted this in `start_ssh.sh` (`repack_hakios_hmetal.sh`).
+- **Verified on device**:
+  - `idroid-nacd` fetched and SHA-256-verified `AppleAccount_26A434` (4.77 MB) on device and signed iCloud NAC requests; `idroid-anisetted` provisioned GSA Anisette and served OTPs.
+  - **Apple Account & iCloud sign-in with 2FA succeeded in Settings** (`setup.icloud.com/setup/signin/v2/login` HTTP 200, `loginDelegates` HTTP 200 `status=0`; account shows signed in after reopening Settings).
+- **How to revert**: `launchctl bootout` `dev.idroid.ext.{anisetted,nacd}`, remove `/var/jb/usr/lib/TweakInject/AuthCompat.dylib` + `/var/jb/usr/libexec/idroid-{anisetted,nacd}`, and restore the previous `inject.conf` block in `scratch/repack_hakios_hmetal.sh`.
