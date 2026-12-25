@@ -13,9 +13,9 @@
 		gcc = <0x00100000>;             // clock-controller@100000 (qcom,CODENAME-gcc); the only key of this section
 		                                // that the part drivers need
 		gcc-disp-ahb-cbcr = <0x0b00c>;  // gcc_disp_ahb_clk (gcc-sm8250.c)
-		dispcc = <0x0af00000>;          // clock-controller@af00000 (qcom,CODENAME-dispcc)
-		// dispcc-mdss-gdscr = <0x...>; // TO FILL IN: the display block's power switch (mdss_core_gdsc): its .gdscr
-		// dispcc-mdss-ahb-cbcr = <0x...>; // TO FILL IN: disp_cc_mdss_ahb_clk
+		dispcc = <0x0af00000>;          // clock-controller@af00000 (qcom,SM8250-dispcc)
+		dispcc-mdss-gdscr = <0x3000>;   // mdss_gdsc.gdscr (dispcc-sm8250.c)
+		dispcc-mdss-ahb-cbcr = <0x2080>; // disp_cc_mdss_ahb_clk (dispcc-sm8250.c)
 	};
 
 	display {
@@ -60,7 +60,8 @@
 	// The SMMU between the SoC's devices and memory, for the part drivers that give a device its addresses
 	// (the speakers' audio path, the cameras, Wi-Fi). The GPU's own is in adreno { }.
 	smmu {
-		apps = <0x15000000>;            // apps_smmu (the vendor's apps-smmu@15000000; Linux's iommu@15000000)
+		apps = <0x15000000>;
+		wifi-stream = <0x1c01 0x0>;            // apps_smmu (the vendor's apps-smmu@15000000; Linux's iommu@15000000)
 		camera-stream = <0x800 0x400>;  // for "camera-sm7325": the IFEs' (the iommus of msm_cam_smmu_ife)
 		audio-stream = <0x1801 0x0>;    // for "speaker-aw88261": the stream the audio DSP reads our samples on,
 		                                // ID and mask: the iommus of qcom,msm-audio-ion

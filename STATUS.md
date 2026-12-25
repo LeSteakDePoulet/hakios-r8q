@@ -10,18 +10,18 @@ This page tracks **what works**, **how it works** (drivers, hardware registers, 
 | --- | --- | --- | --- |
 | **UEFI Chainload (`Mu-Silicium` → `loader.efi`)** | Working | `Mu-r8q.img` + `BootShim` | Boots via stock `boot` partition with AVB v2 footer; `vbmeta` untouched |
 | **XNU Kernel & SMP (7 CPU cores)** | Working | `bootcpu=7 cpus=7` | All 7 secondary + boot cores online (Kryo 585, ARMv8.2-A) |
-| **UFS Storage (`ufs_darwin` APFS)** | Working | `ufs=2 root_apfs=ufs_darwin` | Native UFS HCI at `0x01d84000`, mounts APFS root + Data |
+| **UFS Storage (`ufs_darwin` + persistent `userdata` APFS)** | Working | `ufs=2 ufs_native=1 ufs_write=1 root_apfs=ufs_darwin var_apfs=1 var_store=new` | Native UFS HCI at `0x01d84000`; 13 GiB `darwin` System rootfs + 94.2 GiB `userdata` bound to `/dev/ufs_darwin_var` (90 GiB APFS `/private/var`, `FS-03` + `DSP-05` `buf_map_range_with_prot` fix). Settings → About reports 94 GB available; persists across reboots. |
 | **Display (Framebuffer)** | Working | UEFI GOP (`1080×2400`) | Linear BGRA8888 framebuffer handed off from UEFI |
 | **GPU — Adreno 650 (`0x06050002`)** | Working | `gpu=1` (`drivers/board/adreno.c`) | 21/21 init steps pass, GMU + SMMU + zap shader up, 0 GPU faults |
 | **Metal 3D Acceleration (`hmetal` direct Metal → Mesa 25.0.7 AIR → `ir3` → Adreno 650 PM4)** | Working | `metal=1`, `/hakios/var/local/hmetal/env` (`HM_GMEM=0`, `HM_UBWC_RT=0`, `HM_DEFER=1`, `CA_BACKDROP_SCALE=2`) | Direct Metal driver (`HakiosMetal.bundle`, 9.1 MB, zero Vulkan layer) over native `HakiosGPU` (`iokit_transport.cpp` with seed-based `dc civac`), `kChipA650` (`0x06050002`, 3 SPs / 3 CCUs, `tileAlignW = 96`), 239 precompiled QuartzCore+RenderBox shaders in `cache-seed` + persistent `/private/var/local/hmetal-cache`. Alternative Turnip + `metal2vulkan` (`SweetMetal2`) stack also supported. |
 | **SpringBoard & App Launches** | Working | `HakiosMetal.bundle` | Stable boot, unlock, and app rendering with sandboxed `ShaderCache` fallback and duplicate IOSurface BO refcounting |
 | **Touchscreen (`stm_fts`)** | Working | `touchscreen=1` (`drivers/board/stm_fts.c`) | Multi-touch over QUPv3 SPI/I2C (`stm,fts_touch`) |
-| **Hardware Buttons (Power / Vol+ / Vol-)** | Working | `buttons=1` (`buttons-pmic`) | Power, Volume Up, Volume Down via SPMI PMIC |
+| **Hardware Buttons (Power / Vol+ / Vol-) & Shutdown** | Working | `buttons=1` (`pon = <0x008>`, `volume-up = <0x4c2>`) | Power, Volume Up, Volume Down via `PM8150` (SPMI slave 0) + `PM8150L` GPIO3; clean Slide-to-Power-Off via `PSCI_SYSTEM_OFF` (`0x84000008`) |
 | **Battery Fuel Gauge & Charging Status** | Working | `battery=1` (`drivers/board/battery.c`) | MAX77705 over bit-bang I2C (`gpio28`/`gpio29`), shows real % & charging in iOS |
 | **CPU Frequency Scaling (`cpufreq-epss`)** | Working | `cpufreq=1` (`drivers/board/cpufreq.c`) | Scales up to 1.80 / 2.42 / 2.84 GHz (~3.4× speedup) |
 | **Thermal Throttling (`TSENS`)** | Working | `thermal=2 th_trip=680 th_clear=620` | Reads SM8250 TSENS (`0x0c263000`, `0x0c265000`), throttles >68 °C and recovers <62 °C |
-| **Wi-Fi (QCA6390 PCIe0 / `ath11k`)** | Working | `wifi=1 wifi_mac=02:11:22:33:44:55` | QCA6390 over SM8250 PCIe RC0 + MHI with `/fw/amss.bin`; joins WPA2 networks |
-| **Backlight Control (DCS)** | Working | `backlight=2` | Brightness adjustable from Control Center |
+| **Wi-Fi (QCA6390 PCIe0 / `ath11k` + MHI)** | Working | `wifi=1 wifi_mac=02:11:22:33:44:55` | QCA6390 over SM8250 PCIe RC0 + MHI (`qca6390_pcie.c`, `lx_mhi.c`, `mhi_host.c`, `RADIO_TABLES=64`, iOS 27 656-byte `apple80211_assoc` decoder); scans and joins networks |
+| **Backlight Control (DCS)** | In progress | `backlight=2` (`dcs`, `10..1023`, 2-byte MSB-first) | Kernel DSI0 DCS backlight initializes cleanly; Control Center brightness slider is still greyed out in userspace |
 | **Bluetooth (QCA6390 UART)** | In progress | `bt=2` (`drivers/board/bt_uart.c`) | RPMh rails (`smpa4`/`smpa6`/`smpa5`/`smpc8`/`rfclka1`), `BT_EN` (GPIO 76 SOUTH), and GCC HWCG fixed; UART HCI handoff still needs debugging |
 | **Audio (Speakers / Mic / Earphone)** | Not working yet | — | LPASS / SoundWire / codec (`wcd938x` / speaker amp) not yet configured in `board.dts` |
 | **Camera / Sensors (IMU) / Cellular** | Not working yet | — | Not brought up yet |
@@ -71,10 +71,9 @@ This page tracks **what works**, **how it works** (drivers, hardware registers, 
 
 ## What Does Not Work Yet (and Why)
 
-### 1. Minor RenderBox Vector Icon Streaks (6 Home Screen Icons)
-- **Symptom**: Clock, Settings, Games, Wallet, Mail, and FaceTime icons show small horizontal streaks; the rest of SpringBoard, Control Center, widgets, and wallpaper are clean.
-- **Root cause**: iOS 27's RenderBox composites overlapping vector shapes using programmable blending + `[encoder textureBarrier]`, and `- (void)textureBarrier { }` is currently a no-op in `components/metal/src/metal_driver.m`.
-- **Next step**: Wire `- (void)textureBarrier` to flush via `rwa_finish()` (or emit `PIPE_TEXTURE_BARRIER_FRAMEBUFFER` in `air_metal.c`).
+### 1. Control Center Brightness Slider (Userspace)
+- **Symptom**: Kernel DCS backlight (`backlight=2`, `DSI0 0xae94000 v2.4`, `10..1023`, 2-byte MSB-first) initializes cleanly, but the Control Center brightness slider stays greyed out.
+- **Next step**: Wire `AppleARMBacklight` fixed-point IORegistry properties or update `libhakios-brightness.dylib` for iOS 27 CoreBrightness.
 
 ### 2. Bluetooth (`bt=2`, QCA6390 over QUPv3 UART6)
 - **What's already done**:
@@ -84,12 +83,5 @@ This page tracks **what works**, **how it works** (drivers, hardware registers, 
   - Power rails (`smpa4`, `smpa6`, `smpa5`, `smpc8`, `rfclka1`) and `BT_EN` come up cleanly.
 - **What's left**: Capture a `logdump` after `clocks_on()` to debug GENI UART6 baud/protocol, `htbtfw20.tlv` / `htnv20.bin` firmware download, and `bt-host` handoff to `bluetoothd`.
 
-### 3. Wi-Fi (QCA6390 over PCIe RC0)
-- **Root cause**: `hakios-xnu-kernel`'s `drivers/board/wifi.c` only supports WCN6750 (WPSS Hexagon DSP). The S20 FE uses a **QCA6390** over **PCIe RC0** (`wlan-en-gpio = 90`, `wl-reset-gpio = 20`, MHI transport).
-- **Next step**: Port SM8250 PCIe0 + MHI + QCA6390 Wi-Fi bringup (similar to OnePlus 8 Pro SM8250) using the phone's `/vendor/firmware/qca6390/*` files.
-
-### 4. Audio (Speakers, Microphones, Bluetooth Audio)
-- **Root cause**: LPASS / SoundWire / codec nodes in `soc.dtsi` and `board.dts` are not yet filled in or enabled.
-
-### 5. Native iOS 27 `HakiosMetalCA.m` Plugin on Adreno 650
-- **Root cause**: `components/metal/plugin/` was written for Adreno 635 (`num_ccu = 2`, `a6xx_gen4`). On Adreno 650 (`num_ccu = 3`, `a6xx_gen3`), even with `kGmemBytes = 1152 * 1024`, `kNumCcu = 3`, and `kTileAlignW = 96`, it renders triple-duplicated / striped frames. Use the **Mesa 26.2.5 (`libhakios-air.dylib` + `metal_driver.m`)** stack instead.
+### 3. Audio (Speakers, Microphones, Bluetooth Audio) & Haptics
+- **Root cause**: LPASS / SoundWire / CS35L41 speaker amp and MAX77705 LRA haptics drivers have not yet been ported from iOS 16.5 to XNU 12377.

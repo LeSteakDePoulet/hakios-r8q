@@ -17,7 +17,13 @@
 	};
 
 	backlight {
-		type = "soft";
+		type = "dcs";
+		panel-mode = "command";
+		min = <10>;
+		max = <1023>;
+		restore = <512>;
+		bytes = <2>;
+		byte-order = "msb-first";
 	};
 
 	screen {
@@ -44,8 +50,8 @@
 	// The keys on the PMICs, for the feature "buttons-pmic": SPMI slave << 8 | the high byte of the
 	// peripheral's registers.
 	buttons {
-		pon = <0x808>;
-		pon-name = "the PMXPRAIRIE's power-on block";
+		pon = <0x008>;
+		pon-name = "the PM8150's power-on block";
 		volume-up = <0x4c2>;
 		volume-up-name = "GPIO3 of the PM8150L";
 	};
