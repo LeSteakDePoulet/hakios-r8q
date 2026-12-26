@@ -9,7 +9,7 @@
 
 	// Nothing yet: a feature is listed once its driver has been seen to work on this board
 	// (Documentation/porting.md goes through them in the order to try).
-	features = "cpufreq-epss", "ddr-rpmh", "touch-stm-fts", "buttons-pmic", "gpu-a660", "bluetooth-wcn-uart", "display-scan";
+	features = "cpufreq-epss", "ddr-rpmh", "touch-stm-fts", "buttons-pmic", "gpu-a660", "bluetooth-wcn-uart", "display-scan", "adsp", "speaker-aw88261";
 
 	// The panel: ss_dsi_panel_S6E3FC3_AMS646YD01_FHD (1080x2400)
 	thermal {
@@ -75,11 +75,22 @@
 
 	// The audio DSP, for the feature "adsp": its reserved memory is from the tree; the directory with
 	// this phone's adsp.mdt and its parts is yours to name (arch/arm64/boot/dts/_template/board.dts).
-	// adsp {
-		// firmware = "fw-audio-r8q";
-		// memory = <0x8a700000>;
-		// memory-size = <0x02c00000>;
-	// };
+	adsp {
+		firmware = "fw-audio-r8q";
+		memory = <0x89500000>;
+		memory-size = <0x02c00000>;
+	};
+
+	// Dual Cirrus Logic CS35L41 stereo speakers (I2C 0x40/0x41 on SOUTH GPIOs 60/61, resets 69/75, PRI_TDM_RX_0 on WEST GPIOs 138-141)
+	speaker {
+		sda = <60>;
+		scl = <61>;
+		addresses = <0x40 0x41>;
+		interrupts = <69 75>;
+		sound-pins = <138 141 139 140>;
+		sound-function = <1>;
+		tdm = <0>;
+	};
 
 	// QCA6390 Bluetooth on QUPv3 SE6 UART (0x998000), TLMM GPIO 76 BT_EN (SOUTH), GPIO 124 SW_CTRL (NORTH)
 	bluetooth {
