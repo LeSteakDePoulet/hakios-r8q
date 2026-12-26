@@ -198,3 +198,14 @@ Chronological log of every kernel, driver, GPU, storage, and partition change, w
   - MAX77705 `CHG_INT_OK` (`0xB2`) verified on PC USB: `battery_chg_ok=95 (0x5F, CHGIN_OK=1)`, `battery_charger_present=1`, `battery_charging=1`, `battery_ilim_ma=700` (AICL backoff from 1500 mA on PC USB; 1500 mA on wall adapter).
   - Baked into `Mu-r8q-hakios-hmetal.img` (`AVB0 sha256=d290b6e2e9de20ae...`).
 - **How to revert**: Remove the `/var/` patch step from `repack_hakios_hmetal.sh` and re-copy unmodified `hmetal-r8q/HakiosMetal.bundle/HakiosMetal`.
+
+### 2026-12-26 — MAX77705 Watchdog/Charging Mode Fix & App Store Search/Mescal/HEIC Port (`ios27-redfin` `USR-13`/`USR-14`)
+- **MAX77705 charging (`drivers/board/battery.c`, commit `19e4e56`)**:
+  - Samsung's bootloader left `MAX77705` `WDTEN=1` in `CHG_CNFG_00` (`0xB7`), causing the charger watchdog to expire after ~80 s and drop into Buck-only mode (holding battery flat at 26% on a wall charger).
+  - Updated `max77705_battery_thread()` per mainline Linux `max77705_charger_initialize()`: unlock `CHGPROT` + `WDTCLR` (`0xBD = 0x0D`), disable fast-charge/restart/prequal timers (`0xB8 = 0x30`), force `MODE=0x05` (Charger + Buck ON) and `WDTEN=0` in `CHG_CNFG_00` (`0xB7`), auto-recover if `CHG_DTLS_01` (`0xB4`) reports `OFF`/`WDT`, and exposed `battery_chg_dtls` + `battery_chg_cnfg00` sysctls.
+  - **Verified live**: `battery_chg_cnfg00=5` (`0x05`), `battery_chg_dtls=49` (`0x31` = Fast-Charge CC active, Battery OK), `battery_chg_ok=223` (`0xDF` = `CHGIN_OK=1`, `AICL_OK=1`).
+- **App Store Mescal (`sapd`), PAT search bypass, and HEIC icon decode**:
+  - Ported `sweet_mescal_shim.m`, `sapd-wrap.c`, and `heic_vt.c` from `DenialOfGravity/ios27-redfin` (`USR-13`/`USR-14`), built with HakiOS `arm64e` `ld64` + `pac_strip` + `procursus-ldid`.
+  - Cleanly split injection targets to avoid swizzle collisions: `AuthCompat.dylib` (`tiann/iauth`) owns Settings/iCloud/`akd`/`accountsd`; `libsweet_mescal_shim.dylib` owns `AppStore`/`appstored`/`itunesstored`/`amsaccountsd`; `libheic_vt.dylib` owns `AppStore`/`MobileSafari`/`SpringBoard`/`Photos`; `org.hakios.sapd` runs in `launchd` `system` domain on `127.0.0.1:8099`.
+  - **Verified live**: `sapd` signing `AMSMescal` (`20 B -> 501 B`), App Store opens cleanly with working search and HEIC artwork.
+- **How to revert**: `git checkout -- drivers/board/battery.c` in `hakios-xnu-kernel`, remove `libsweet_mescal_shim.dylib` / `libheic_vt.dylib` lines from `inject.conf`, and `launchctl bootout system/org.hakios.sapd`.
